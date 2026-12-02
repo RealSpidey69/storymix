@@ -5,16 +5,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Pair your photo with the right song, caption, and edits for an Instagram Story.">
 <title>Storymix — Story Studio</title>
-<meta name="theme-color" content="#141417">
+<meta name="theme-color" content="#efe3c8">
 <link rel="manifest" href="app.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
 <script type="module" src="app.mjs"></script>
 </head>
 <body>
-<header><div class="bar"><a class="brand" href="./"><span aria-hidden="true">♫</span> storymix</a><button id="favorites-button" type="button">♡ Favorite artists</button></div></header>
+<header><div class="bar"><a class="brand" href="./"><img src="icon-192.png" alt="">Storymix</a><button id="favorites-button" type="button">Favorite artists</button></div></header>
 <main>
-<div class="intro"><p class="eyebrow">YOUR STORY STUDIO</p><h1>Set the scene.</h1><p>Give your photo a soundtrack, a caption, and a look that fits.</p></div>
+<div class="intro"><h1>Set the <em>scene.</em></h1><p>Pair your photo with a song, a caption, and edits that fit the mood.</p></div>
 <div class="studio">
 <section class="preview-panel" aria-labelledby="preview-title">
 <div class="section-head"><h2 id="preview-title">Story preview</h2><button id="compare" type="button" aria-pressed="false">Show original</button></div>
@@ -26,7 +26,7 @@
 <div class="panel"><h2>Pick a mood</h2><div id="moods" class="choices" aria-label="Mood"></div></div>
 <div class="panel"><div class="section-head"><h2>Story drafts</h2><span id="fit" class="fit"></span></div><div id="drafts" class="choices" aria-label="Draft"></div>
 <div class="track"><span class="note-icon" aria-hidden="true">♫</span><div><strong id="track"></strong><span id="artist" class="muted"></span></div><a id="song" target="_blank" rel="noopener">Find song</a></div>
-<div class="caption"><p id="caption"></p><button id="copy" type="button">Copy</button></div><p class="muted" id="reason"></p></div>
+<div class="caption"><blockquote id="caption"></blockquote><button id="copy" type="button" aria-label="Copy caption">Copy</button></div><p class="muted" id="reason"></p></div>
 <div class="panel"><h2>Suggested edits</h2><div id="edits"></div></div>
 <section class="panel export" aria-labelledby="export-title">
 <h2 id="export-title">Finish in Instagram</h2>

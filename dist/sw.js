@@ -1,6 +1,7 @@
-const cacheName = 'storymix-v4';
+const cacheName = 'storymix-v5';
 const assets = ['./', './index.html', './style.css', './app.mjs', './catalog.mjs',
-  './demo.jpg', './app.webmanifest', './icon-192.png', './icon-512.png'];
+  './fonts/albert-sans.woff2', './fonts/ibm-plex-mono.woff2', './fonts/newsreader.woff2',
+  './fonts/newsreader-italic.woff2', './demo.jpg', './app.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets)).then(() => self.skipWaiting()));

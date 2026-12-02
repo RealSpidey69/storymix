@@ -26,7 +26,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         web = new WebView(this);
-        web.setBackgroundColor(0xff141417);
+        web.setBackgroundColor(0xffefe3c8);
         web.setOnApplyWindowInsetsListener((view, insets) -> {
             if (android.os.Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -61,10 +61,11 @@ public final class MainActivity extends Activity {
                 if ("/api/favorites".equals(path)) return response(401, "Unauthorized");
                 if ("/api/artists".equals(path) || "/api/tracks".equals(path)) return catalog(uri);
                 if ("/".equals(path)) path = "/index.html";
-                if (path == null || !path.matches("/[a-z0-9.-]+")) return response(404, "Not Found");
+                if (path == null || !path.matches("/(?:fonts/)?[a-zA-Z0-9-]+(?:\\.[a-zA-Z0-9]+)?")) return response(404, "Not Found");
                 try {
                     String type = path.endsWith(".mjs") ? "text/javascript"
                         : path.endsWith(".webmanifest") ? "application/manifest+json"
+                        : path.endsWith(".woff2") ? "font/woff2"
                         : path.endsWith(".css") ? "text/css"
                         : path.endsWith(".jpg") ? "image/jpeg"
                         : path.endsWith(".png") ? "image/png" : "text/html";

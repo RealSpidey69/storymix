@@ -13,6 +13,7 @@ build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
 mkdir -p "$build/classes" "$build/dex" "$build/assets/web" "$(dirname "$output")"
 cp "$root"/dist/{index.html,style.css,app.mjs,catalog.mjs,demo.jpg,app.webmanifest,icon-192.png,icon-512.png} "$build/assets/web/"
+cp -R "$root/dist/fonts" "$build/assets/web/"
 "$ANDROID_BUILD_TOOLS/aapt2" compile --dir "$root/android/res" -o "$build/resources.zip"
 "$ANDROID_BUILD_TOOLS/aapt2" link --manifest "$root/android/AndroidManifest.xml" \
   -I "$ANDROID_PLATFORM_JAR" -A "$build/assets" -o "$build/unsigned.apk" "$build/resources.zip"

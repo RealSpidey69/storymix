@@ -222,11 +222,12 @@ function updateFit() {
 
 function updateDraft() {
   const draft = state.drafts[state.index];
-  get('drafts').replaceChildren(...state.drafts.map((_, index) => button(`Draft ${index + 1}`, state.index === index, () => {
+  get('drafts').replaceChildren(...state.drafts.map((_, index) => button(String(index + 1), state.index === index, () => {
     state.index = index;
     updateDraft();
     get('drafts').children[index].focus();
   })));
+  Array.from(get('drafts').children).forEach((item, index) => item.setAttribute('aria-label', 'Draft ' + (index + 1)));
   get('track').textContent = draft.title;
   const source = draft.favorite ? ' · Favorite' : state.favorites.length ? ' · Outside favorites' : '';
   get('artist').textContent = draft.artist + source;
@@ -320,7 +321,7 @@ function showArtists() {
   get('artists').replaceChildren(...matches.filter(artist => !saved.some(item => key(item.name) === key(artist.name)
     && (item.id || !artist.id))).map(artist => button(artist.name, false, () => toggleArtist(artist))));
   if (!get('artists').children.length && !query) get('artists').textContent = 'Search to add more artists.';
-  get('favorites-button').textContent = saved.length ? `♡ Favorite artists (${saved.length})` : '♡ Favorite artists';
+  get('favorites-button').textContent = saved.length ? `Favorite artists (${saved.length})` : 'Favorite artists';
 }
 
 function searchArtists() {
