@@ -1,5 +1,6 @@
 import { artists, moods, recommend } from './catalog.mjs';
 
+const android = window.StorymixAndroid;
 const get = id => document.getElementById(id);
 const preview = get('preview');
 const context = preview.getContext('2d');
@@ -380,7 +381,8 @@ window.addEventListener('online', () => { if (ready) initializeFavorites(); });
 get('copy').addEventListener('click', async () => {
   if (!state.drafts) return;
   try {
-    await navigator.clipboard.writeText(state.drafts[state.index].caption);
+    if (android) android.copy(state.drafts[state.index].caption);
+    else await navigator.clipboard.writeText(state.drafts[state.index].caption);
     get('status').textContent = 'Caption copied.';
   } catch {
     get('status').textContent = 'Copy unavailable. You can select and copy the caption above.';
@@ -411,7 +413,8 @@ function prepareExport() {
       }
       exportFile = new File([blob], 'storymix-story.jpg', { type: 'image/jpeg' });
       get('download').disabled = false;
-      const canShare = Boolean(navigator.share && navigator.canShare?.({ files: [exportFile] }));
+      if (android) exportFile.androidData = output.toDataURL('image/jpeg', 0.93);
+      const canShare = Boolean(android || (navigator.share && navigator.canShare?.({ files: [exportFile] })));
       get('share').hidden = !canShare;
       get('share').disabled = !canShare;
     }, 'image/jpeg', 0.93);
@@ -424,6 +427,10 @@ get('export-caption').addEventListener('change', () => {
 });
 get('download').addEventListener('click', () => {
   if (!exportFile) return;
+  if (android) {
+    android.export(exportFile.androidData, false);
+    return;
+  }
   const url = URL.createObjectURL(exportFile);
   const link = document.createElement('a');
   link.href = url;
@@ -437,6 +444,10 @@ get('download').addEventListener('click', () => {
 get('share').addEventListener('click', async () => {
   if (!exportFile) return;
   try {
+    if (android) {
+      android.export(exportFile.androidData, true);
+      return;
+    }
     await navigator.share({ files: [exportFile] });
     get('status').textContent = 'Image handed off to your device’s share menu.';
   } catch (error) {
@@ -447,7 +458,9 @@ get('copy-song').addEventListener('click', async () => {
   const draft = state.drafts?.[state.index];
   if (!draft) return;
   try {
-    await navigator.clipboard.writeText(draft.title + ' — ' + draft.artist);
+    const text = draft.title + ' — ' + draft.artist;
+    if (android) android.copy(text);
+    else await navigator.clipboard.writeText(text);
     get('status').textContent = 'Song and artist copied.';
   } catch {
     get('status').textContent = 'Copy unavailable. Search for the song title shown above in Instagram.';
@@ -466,7 +479,9 @@ showArtists();
 initializeFavorites();
 loadPhoto();
 
-if ('serviceWorker' in navigator) {
+if (android) get('song').removeAttribute('target');
+
+if (!android && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(error => {
     console.warn('Storymix offline support could not start.', error);
   });
