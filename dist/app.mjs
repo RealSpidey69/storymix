@@ -1,0 +1,285 @@
+import { artists, moods, recommend } from './catalog.mjs';
+
+const get = id => document.getElementById(id);
+const preview = get('preview');
+const context = preview.getContext('2d');
+const state = { mood: 'Nostalgic', index: 0, original: false, favorites: [], enabled: new Set() };
+let loadRequest = 0;
+try {
+  const saved = JSON.parse(localStorage.getItem('storymix-artists'));
+  if (Array.isArray(saved)) state.favorites = artists.filter(artist => saved.includes(artist));
+} catch {
+  // Preferences can still be changed for this session.
+}
+
+function button(label, pressed, action) {
+  const element = document.createElement('button');
+  element.type = 'button';
+  element.textContent = label;
+  element.setAttribute('aria-pressed', pressed);
+  element.addEventListener('click', action);
+  return element;
+}
+
+function cover(ctx, image, width, height) {
+  const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
+  const drawnWidth = image.naturalWidth * scale;
+  const drawnHeight = image.naturalHeight * scale;
+  ctx.drawImage(image, (width - drawnWidth) / 2, (height - drawnHeight) / 2, drawnWidth, drawnHeight);
+}
+
+function analyze(image) {
+  const sample = document.createElement('canvas');
+  sample.width = 45;
+  sample.height = 80;
+  const ctx = sample.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = '#16161a';
+  ctx.fillRect(0, 0, 45, 80);
+  cover(ctx, image, 45, 80);
+  const pixels = ctx.getImageData(0, 0, 45, 80).data;
+  const bands = [[], []];
+  const values = [];
+  let warmth = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    const light = (0.2126 * pixels[i] + 0.7152 * pixels[i + 1] + 0.0722 * pixels[i + 2]) / 255;
+    const row = Math.floor(i / 180);
+    if (row >= 8 && row <= 22) bands[0].push(light);
+    if (row >= 58 && row <= 72) bands[1].push(light);
+    values.push(light);
+    warmth += (pixels[i] - pixels[i + 2]) / 255;
+  }
+  const mean = list => list.reduce((sum, value) => sum + value, 0) / list.length;
+  const spread = list => {
+    const average = mean(list);
+    return Math.sqrt(mean(list.map(value => (value - average) ** 2)));
+  };
+  return { light: mean(values), contrast: spread(values) * 1.8, warmth: warmth / values.length, top: spread(bands[0]) + 0.025 < spread(bands[1]) };
+}
+
+function editsFor(mood, image) {
+  const config = moods[mood];
+  const lightDelta = config.tone - image.light;
+  const contrastDelta = config.contrast - image.contrast;
+  const light = Math.abs(lightDelta) > 0.075;
+  const warm = config.warm && image.warmth < 0.15;
+  return [
+    light ? {
+      id: 'tone', name: lightDelta > 0 ? 'Lift the exposure' : 'Lower the exposure',
+      detail: lightDelta > 0 ? 'The image is dark for this mood. Bring up the midtones.' : 'The image is bright for this mood. Bring down the overall brightness.',
+      filter: `brightness(${Math.max(0.8, Math.min(1.35, 1 + lightDelta * 0.9))})`,
+    } : {
+      id: 'tone', name: contrastDelta > 0 ? 'Add contrast' : 'Soften the contrast',
+      detail: contrastDelta > 0 ? 'Give the light and dark areas more separation.' : 'Bring the light and dark areas closer together.',
+      filter: `contrast(${Math.max(0.82, Math.min(1.24, 1 + contrastDelta * 1.2))})`,
+    },
+    warm ? {
+      id: 'color', name: 'Warm the colors', detail: `Add a slight golden tint to match the ${mood.toLowerCase()} mood.`, filter: 'sepia(0.23) saturate(1.08)',
+    } : {
+      id: 'color', name: mood === 'Hype' ? 'Boost the colors' : 'Soften the colors',
+      detail: mood === 'Hype' ? 'Boost saturation for a more energetic look.' : 'Dial back saturation for a softer look.',
+      filter: mood === 'Hype' ? 'saturate(1.2)' : 'saturate(0.86)',
+    },
+    {
+      id: 'placement', name: image.top ? 'Move caption to the top' : 'Keep caption near the bottom',
+      detail: image.top ? 'The top has more even lighting behind the text.' : 'Use the lower area with a dark backing for readable text.',
+    },
+  ];
+}
+
+function draw(ctx, original) {
+  const { width, height } = ctx.canvas;
+  const draft = state.drafts?.[state.index];
+  ctx.fillStyle = '#16161a';
+  ctx.fillRect(0, 0, width, height);
+  if (!state.image) return;
+  ctx.save();
+  if (!original) {
+    const filters = state.edits.filter(edit => state.enabled.has(edit.id) && edit.filter).map(edit => edit.filter);
+    if (filters.length) ctx.filter = filters.join(' ');
+  }
+  cover(ctx, state.image, width, height);
+  ctx.restore();
+  if (original || !draft) return;
+
+  const guided = state.enabled.has('placement');
+  const y = guided ? (state.analysis.top ? 285 : 1510) : 1000;
+  ctx.font = '700 54px system-ui, sans-serif';
+  ctx.textBaseline = 'middle';
+  const lines = [''];
+  for (const word of draft.caption.split(' ')) {
+    const last = lines.length - 1;
+    const line = [lines[last], word].filter(Boolean).join(' ');
+    if (ctx.measureText(line).width <= 830 || !lines[last]) lines[last] = line;
+    else lines.push(word);
+  }
+  const boxWidth = Math.max(...lines.map(line => ctx.measureText(line).width)) + 82;
+  const boxHeight = lines.length * 64 + 42;
+  ctx.fillStyle = guided ? '#141417c9' : '#1414179e';
+  ctx.beginPath();
+  ctx.roundRect(90, y - 25, boxWidth, boxHeight, 23);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  lines.forEach((line, index) => ctx.fillText(line, 131, y + 27 + 64 * index));
+}
+
+function updateFit() {
+  const draft = state.drafts[state.index];
+  const score = 70 + (draft.primary ? 12 : 5) + Number(state.enabled.has('placement')) * 8
+    + Number(state.enabled.has('tone')) * 4 + Number(state.enabled.has('color')) * 3;
+  get('fit').textContent = `Story Fit · ${score}/100`;
+  const match = draft.primary ? 'a primary' : 'a secondary';
+  const placement = state.enabled.has('placement') ? 'The caption uses the suggested position and backing.' : 'The suggested position and backing can improve readability.';
+  get('reason').textContent = `This track is ${match} match for ${state.mood.toLowerCase()}. ${placement}`;
+}
+
+function updateDraft() {
+  const draft = state.drafts[state.index];
+  get('drafts').replaceChildren(...state.drafts.map((_, index) => button(`Draft ${index + 1}`, state.index === index, () => {
+    state.index = index;
+    updateDraft();
+    get('drafts').children[index].focus();
+  })));
+  get('track').textContent = draft.title;
+  const source = draft.favorite ? ' · Favorite' : state.favorites.length ? ' · Outside favorites' : '';
+  get('artist').textContent = draft.artist + source;
+  get('song').href = 'https://open.spotify.com/search/' + encodeURIComponent(`${draft.artist} ${draft.title}`);
+  get('caption').textContent = draft.caption;
+  get('status').textContent = '';
+  updateFit();
+  draw(context, state.original);
+}
+
+function refresh(resetEdits = false) {
+  if (!state.analysis) return;
+  state.index = 0;
+  state.drafts = recommend(state.mood, state.favorites, state.analysis);
+  if (resetEdits) {
+    state.edits = editsFor(state.mood, state.analysis);
+    state.enabled = new Set(state.edits.map(edit => edit.id));
+    get('edits').replaceChildren(...state.edits.map(edit => {
+      const label = document.createElement('label');
+      const toggle = document.createElement('input');
+      toggle.type = 'checkbox';
+      toggle.checked = true;
+      const copy = document.createElement('span');
+      const title = document.createElement('strong');
+      const detail = document.createElement('small');
+      title.textContent = edit.name;
+      detail.textContent = edit.detail;
+      copy.append(title, detail);
+      label.append(toggle, copy);
+      toggle.addEventListener('change', () => {
+        if (toggle.checked) state.enabled.add(edit.id);
+        else state.enabled.delete(edit.id);
+        setOriginal(false);
+        updateFit();
+      });
+      return label;
+    }));
+  }
+  updateDraft();
+}
+
+function setOriginal(value) {
+  state.original = value;
+  get('compare').setAttribute('aria-pressed', value);
+  get('compare').textContent = value ? 'Show edited' : 'Show original';
+  draw(context, value);
+}
+
+function showMoods() {
+  get('moods').replaceChildren(...Object.keys(moods).map((mood, index) => button(mood, state.mood === mood, () => {
+    state.mood = mood;
+    setOriginal(false);
+    refresh(true);
+    showMoods();
+    get('moods').children[index].focus();
+  })));
+}
+
+function showArtists() {
+  const query = get('search').value.trim().toLowerCase();
+  const matches = artists.filter(artist => artist.toLowerCase().includes(query));
+  get('artists').replaceChildren(...matches.map((artist, index) => button(artist, state.favorites.includes(artist), () => {
+    state.favorites = state.favorites.includes(artist)
+      ? state.favorites.filter(item => item !== artist) : [...state.favorites, artist];
+    try { localStorage.setItem('storymix-artists', JSON.stringify(state.favorites)); } catch { /* Session preferences still work. */ }
+    showArtists();
+    get('artists').children[index].focus();
+    refresh();
+  })));
+  if (!matches.length) get('artists').textContent = 'No matches in the starter catalog.';
+  get('favorites-button').textContent = state.favorites.length ? `♡ Favorite artists (${state.favorites.length})` : '♡ Favorite artists';
+}
+
+async function loadPhoto(file) {
+  const request = ++loadRequest;
+  const url = file ? URL.createObjectURL(file) : 'demo.jpg';
+  get('photo-note').textContent = 'Reading photo…';
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    if (request !== loadRequest) return;
+    state.analysis = analyze(image);
+    state.image = image;
+    state.original = false;
+    refresh(true);
+    setOriginal(false);
+    get('photo-note').textContent = file ? 'Your photo stays on this device.' : 'Sample photo · Your uploads stay on this device.';
+  } catch {
+    if (request === loadRequest) get('photo-note').textContent = 'Could not read that photo. Try a JPEG, PNG, or WebP.';
+  } finally {
+    if (file) URL.revokeObjectURL(url);
+  }
+}
+
+get('photo').addEventListener('change', event => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (file) loadPhoto(file);
+});
+get('demo').addEventListener('click', () => loadPhoto());
+get('compare').addEventListener('click', () => setOriginal(!state.original));
+get('favorites-button').addEventListener('click', () => get('favorites').showModal());
+get('close').addEventListener('click', () => get('favorites').close());
+get('search').addEventListener('input', showArtists);
+get('copy').addEventListener('click', async () => {
+  if (!state.drafts) return;
+  try {
+    await navigator.clipboard.writeText(state.drafts[state.index].caption);
+    get('status').textContent = 'Caption copied.';
+  } catch {
+    get('status').textContent = 'Copy unavailable. You can select and copy the caption above.';
+  }
+});
+get('download').addEventListener('click', () => {
+  if (!state.image) return;
+  const output = document.createElement('canvas');
+  output.width = preview.width;
+  output.height = preview.height;
+  draw(output.getContext('2d'), false);
+  output.toBlob(blob => {
+    if (!blob) {
+      get('status').textContent = 'Could not export the Story.';
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'storymix-story.jpg';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    get('status').textContent = 'Story image ready.';
+  }, 'image/jpeg', 0.93);
+});
+
+showMoods();
+showArtists();
+loadPhoto();
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(error => {
+    console.warn('Storymix offline support could not start.', error);
+  });
+}

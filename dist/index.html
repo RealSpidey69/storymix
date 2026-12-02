@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Pair your photo with the right song, caption, and edits for an Instagram Story.">
+<title>Storymix — Story Studio</title>
+<meta name="theme-color" content="#141417">
+<link rel="manifest" href="app.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.mjs"></script>
+</head>
+<body>
+<header><div class="bar"><a class="brand" href="./"><span aria-hidden="true">♫</span> storymix</a><button id="favorites-button" type="button">♡ Favorite artists</button></div></header>
+<main>
+<div class="intro"><p class="eyebrow">YOUR STORY STUDIO</p><h1>Set the scene.</h1><p>Give your photo a soundtrack, a caption, and a look that fits.</p></div>
+<div class="studio">
+<section class="preview-panel" aria-labelledby="preview-title">
+<div class="section-head"><h2 id="preview-title">Story preview</h2><button id="compare" type="button" aria-pressed="false">Show original</button></div>
+<div class="stage"><canvas width="1080" height="1920" id="preview" aria-label="Story image preview"></canvas></div>
+<div class="photo-actions"><label class="button upload" for="photo">Upload photo<input id="photo" type="file" accept="image/*"></label><button id="demo" type="button">Use sample</button></div>
+<p class="muted photo-note" id="photo-note" role="status">Sample photo · Your uploads stay on this device.</p>
+</section>
+<section class="controls" aria-label="Story settings and drafts">
+<div class="panel"><h2>Pick a mood</h2><div id="moods" class="choices" aria-label="Mood"></div></div>
+<div class="panel"><div class="section-head"><h2>Story drafts</h2><span id="fit" class="fit"></span></div><div id="drafts" class="choices" aria-label="Draft"></div>
+<div class="track"><span class="note-icon" aria-hidden="true">♫</span><div><strong id="track"></strong><span id="artist" class="muted"></span></div><a id="song" target="_blank" rel="noopener">Find song</a></div>
+<div class="caption"><p id="caption"></p><button id="copy" type="button">Copy</button></div><p class="muted" id="reason"></p></div>
+<div class="panel"><h2>Suggested edits</h2><div id="edits"></div></div>
+<button class="primary" id="download" type="button">Download Story</button>
+<p class="muted handoff">Add the downloaded image to Instagram, then find the track with the music sticker.</p>
+<p id="status" class="muted" role="status"></p>
+</section>
+</div>
+</main>
+<dialog id="favorites"><div class="section-head"><h2>Favorite artists</h2><button id="close" type="button">Close</button></div><p class="muted">Choose artists from the starter catalog to personalize your drafts.</p><input id="search" aria-label="Search artists" placeholder="Search artists"><div id="artists" class="choices"></div></dialog>
+</body>
+</html>
