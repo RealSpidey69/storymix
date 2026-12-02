@@ -25,6 +25,6 @@ Run `node scripts/build.mjs` to bundle the client into a Cloudflare Worker at `d
 
 ## Android preview
 
-Download the signed Android 8.0 or newer APK from [GitHub Releases](https://github.com/RealSpidey69/storymix/releases/tag/android-preview-v0.1.0). The Java Android shell bundles the Storymix web interface. It uses Android's photo picker, clipboard, file chooser, and share sheet. Drafting and export work offline. Live search uses the hosted catalog API and favorites stay in the app on the device.
+Download the signed Android 8.0 or newer APK from [GitHub](https://github.com/RealSpidey69/storymix/blob/android-builds/Storymix.apk). The Java Android shell bundles the Storymix web interface. It uses Android's photo picker, clipboard, file chooser, and share sheet. Drafting and export work offline. Live search uses the hosted catalog API and favorites stay in the app on the device.
 
 Run `android/build.sh` to build an APK. The build uses JDK tooling, Android build-tools 35, and the API 35 platform JAR. Set `ANDROID_BUILD_TOOLS`, `ANDROID_PLATFORM_JAR`, `STORYMIX_KEYSTORE`, `STORYMIX_KEY_ALIAS`, and `STORYMIX_STORE_PASSWORD` in your shell. Keep the signing key private.
