@@ -22,9 +22,9 @@ async function apple(path, params) {
 }
 
 async function api(request, env, url) {
-  const user = request.headers.get('oai-authenticated-user-id');
-  if (!user) return json({ error: 'Sign in to continue.' }, 401);
   if (url.pathname === '/api/favorites') {
+    const user = request.headers.get('oai-authenticated-user-id');
+    if (!user) return json({ error: 'Sign in to sync favorites.' }, 401);
     if (!['GET', 'PUT'].includes(request.method)) return json({ error: 'Method unavailable.' }, 405);
     if (request.method === 'PUT' && request.headers.get('origin') !== url.origin) return json({ error: 'Invalid origin.' }, 403);
     await env.DB.prepare(schema).run();

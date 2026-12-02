@@ -10,6 +10,7 @@ let searchTimer;
 let catalogResults = [];
 let syncQueue = Promise.resolve();
 let ready = false;
+let guest = false;
 const trackCache = new Map();
 const key = name => name.normalize('NFKC').trim().toLowerCase();
 try {
@@ -24,7 +25,7 @@ try {
 
 async function request(path, options) {
   const response = await fetch('./api/' + path, { signal: AbortSignal.timeout(9000), ...options });
-  if (!response.ok) throw new Error('Storymix service unavailable');
+  if (!response.ok) throw Object.assign(new Error('Storymix service unavailable'), { status: response.status });
   return response.json();
 }
 
@@ -33,6 +34,10 @@ function storeFavorites() {
 }
 
 function saveFavorites() {
+  if (guest) {
+    get('sync-status').textContent = 'Favorites are saved in this browser.';
+    return;
+  }
   const body = JSON.stringify({ favorites: state.favorites });
   try { localStorage.setItem('storymix-favorites-pending', '1'); } catch { /* Optional local copy. */ }
   get('sync-status').textContent = 'Saving favorites…';
@@ -52,6 +57,7 @@ function saveFavorites() {
 async function initializeFavorites() {
   try {
     const result = await request('favorites');
+    guest = false;
     let pending = false;
     try { pending = localStorage.getItem('storymix-favorites-pending') === '1'; } catch { /* Optional local copy. */ }
     if (pending) saveFavorites();
@@ -60,8 +66,10 @@ async function initializeFavorites() {
       storeFavorites();
       get('sync-status').textContent = 'Favorites synced.';
     } else if (state.favorites.length) saveFavorites();
-  } catch {
-    get('sync-status').textContent = 'Account sync unavailable. Favorites are saved in this browser.';
+  } catch (error) {
+    guest = error.status === 401;
+    get('sync-status').textContent = guest ? 'Favorites are saved in this browser.'
+      : 'Account sync unavailable. Favorites are saved in this browser.';
   }
   ready = true;
   showArtists();

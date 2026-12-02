@@ -5,7 +5,7 @@
 ## Phase 2
 
 - Browse live artist results from Apple's iTunes Search API and save up to 30 favorites.
-- Favorites sync to the signed-in account through ChatGPT Sites and Cloudflare D1. Browser favorites from Phase 1 carry over the first time you sync. If the service is unavailable, favorites can still be edited on the device.
+- Guest favorites are saved in the browser. Account favorites sync through ChatGPT Sites and Cloudflare D1 when signed in. Browser favorites from Phase 1 carry over the first time you sync. If the service is unavailable, favorites can still be edited on the device.
 - The curated catalog supplies mood-tagged picks. Live tracks broaden coverage and use genre as a rough mood signal, with an explanation in each draft.
 - Your photo stays on the device. The service stores saved artist names and catalog IDs. Live search queries go to Apple's US catalog.
 
