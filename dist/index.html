@@ -28,8 +28,14 @@
 <div class="track"><span class="note-icon" aria-hidden="true">♫</span><div><strong id="track"></strong><span id="artist" class="muted"></span></div><a id="song" target="_blank" rel="noopener">Find song</a></div>
 <div class="caption"><p id="caption"></p><button id="copy" type="button">Copy</button></div><p class="muted" id="reason"></p></div>
 <div class="panel"><h2>Suggested edits</h2><div id="edits"></div></div>
-<button class="primary" id="download" type="button">Download Story</button>
-<p class="muted handoff">Add the downloaded image to Instagram, then find the track with the music sticker.</p>
+<section class="panel export" aria-labelledby="export-title">
+<h2 id="export-title">Finish in Instagram</h2>
+<label class="caption-option"><input id="export-caption" type="checkbox" checked> Include caption in image</label>
+<div class="export-actions"><button class="primary" id="share" type="button" hidden disabled>Share image</button><button id="download" type="button" disabled>Download Story</button></div>
+<p id="export-help" class="muted handoff">Add the image to a new Instagram Story, then search for the track in the Music sticker.</p>
+<div class="export-actions"><button id="copy-song" type="button" disabled>Copy song and artist</button><button id="next-song" type="button" disabled>Try another draft</button></div>
+<details><summary>Can’t find the song?</summary><p class="muted">Instagram’s music catalog varies by account and region. Try another draft or choose an available track from the same artist in the Music sticker.</p></details>
+</section>
 <p id="status" class="muted" role="status"></p>
 </section>
 </div>

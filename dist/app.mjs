@@ -12,6 +12,9 @@ let syncQueue = Promise.resolve();
 let ready = false;
 let guest = false;
 const trackCache = new Map();
+let exportVersion = 0;
+let exportFile;
+let exportTimer;
 const key = name => name.normalize('NFKC').trim().toLowerCase();
 try {
   const saved = JSON.parse(localStorage.getItem('storymix-artists'));
@@ -167,7 +170,7 @@ function editsFor(mood, image) {
   ];
 }
 
-function draw(ctx, original) {
+function draw(ctx, original, includeCaption = true) {
   const { width, height } = ctx.canvas;
   const draft = state.drafts?.[state.index];
   ctx.fillStyle = '#16161a';
@@ -180,7 +183,7 @@ function draw(ctx, original) {
   }
   cover(ctx, state.image, width, height);
   ctx.restore();
-  if (original || !draft) return;
+  if (original || !draft || !includeCaption) return;
 
   const guided = state.enabled.has('placement');
   const y = guided ? (state.analysis.top ? 285 : 1510) : 1000;
@@ -230,7 +233,8 @@ function updateDraft() {
   get('caption').textContent = draft.caption;
   get('status').textContent = '';
   updateFit();
-  draw(context, state.original);
+  draw(context, state.original, get('export-caption').checked);
+  prepareExport();
 }
 
 function refresh(resetEdits = false, preserveDraft = false) {
@@ -260,6 +264,7 @@ function refresh(resetEdits = false, preserveDraft = false) {
         else state.enabled.delete(edit.id);
         setOriginal(false);
         updateFit();
+        prepareExport();
       });
       return label;
     }));
@@ -271,7 +276,7 @@ function setOriginal(value) {
   state.original = value;
   get('compare').setAttribute('aria-pressed', value);
   get('compare').textContent = value ? 'Show edited' : 'Show original';
-  draw(context, value);
+  draw(context, value, get('export-caption').checked);
 }
 
 function showMoods() {
@@ -381,25 +386,79 @@ get('copy').addEventListener('click', async () => {
     get('status').textContent = 'Copy unavailable. You can select and copy the caption above.';
   }
 });
+function prepareExport() {
+  const version = ++exportVersion;
+  clearTimeout(exportTimer);
+  exportFile = undefined;
+  get('download').disabled = true;
+  get('share').disabled = true;
+  const hasDraft = Boolean(state.image && state.drafts?.[state.index]);
+  get('copy-song').disabled = !hasDraft;
+  get('next-song').disabled = !hasDraft || state.drafts.length < 2;
+  if (!hasDraft) return;
+
+  // Prepare the file before the tap so sharing can use the tap's browser permission.
+  exportTimer = setTimeout(() => {
+    const output = document.createElement('canvas');
+    output.width = preview.width;
+    output.height = preview.height;
+    draw(output.getContext('2d'), false, get('export-caption').checked);
+    output.toBlob(blob => {
+      if (version !== exportVersion) return;
+      if (!blob) {
+        get('status').textContent = 'Could not prepare the Story image.';
+        return;
+      }
+      exportFile = new File([blob], 'storymix-story.jpg', { type: 'image/jpeg' });
+      get('download').disabled = false;
+      const canShare = Boolean(navigator.share && navigator.canShare?.({ files: [exportFile] }));
+      get('share').hidden = !canShare;
+      get('share').disabled = !canShare;
+    }, 'image/jpeg', 0.93);
+  }, 100);
+}
+
+get('export-caption').addEventListener('change', () => {
+  setOriginal(false);
+  prepareExport();
+});
 get('download').addEventListener('click', () => {
-  if (!state.image) return;
-  const output = document.createElement('canvas');
-  output.width = preview.width;
-  output.height = preview.height;
-  draw(output.getContext('2d'), false);
-  output.toBlob(blob => {
-    if (!blob) {
-      get('status').textContent = 'Could not export the Story.';
-      return;
-    }
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'storymix-story.jpg';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-    get('status').textContent = 'Story image ready.';
-  }, 'image/jpeg', 0.93);
+  if (!exportFile) return;
+  const url = URL.createObjectURL(exportFile);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = exportFile.name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  get('status').textContent = 'Story image ready. Find it in your downloads.';
+});
+get('share').addEventListener('click', async () => {
+  if (!exportFile) return;
+  try {
+    await navigator.share({ files: [exportFile] });
+    get('status').textContent = 'Image handed off to your device’s share menu.';
+  } catch (error) {
+    if (error.name !== 'AbortError') get('status').textContent = 'Sharing is unavailable. Use Download Story instead.';
+  }
+});
+get('copy-song').addEventListener('click', async () => {
+  const draft = state.drafts?.[state.index];
+  if (!draft) return;
+  try {
+    await navigator.clipboard.writeText(draft.title + ' — ' + draft.artist);
+    get('status').textContent = 'Song and artist copied.';
+  } catch {
+    get('status').textContent = 'Copy unavailable. Search for the song title shown above in Instagram.';
+  }
+});
+get('next-song').addEventListener('click', () => {
+  if (!state.drafts?.length) return;
+  state.index = (state.index + 1) % state.drafts.length;
+  setOriginal(false);
+  updateDraft();
+  get('status').textContent = 'New draft selected: ' + state.drafts[state.index].title + '.';
 });
 
 showMoods();

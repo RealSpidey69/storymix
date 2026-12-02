@@ -1,4 +1,4 @@
-const cacheName = 'storymix-v3';
+const cacheName = 'storymix-v4';
 const assets = ['./', './index.html', './style.css', './app.mjs', './catalog.mjs',
   './demo.jpg', './app.webmanifest', './icon-192.png', './icon-512.png'];
 

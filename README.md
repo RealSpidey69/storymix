@@ -9,6 +9,12 @@
 - The curated catalog supplies mood-tagged picks. Live tracks broaden coverage and use genre as a rough mood signal, with an explanation in each draft.
 - Your photo stays on the device. The service stores saved artist names and catalog IDs. Live search queries go to Apple's US catalog.
 
+## Phase 3
+
+Open **Finish in Instagram** to share or download a 1080 × 1920 JPEG. The system share menu is available when the device supports sharing files. Use **Download Story** whenever you need to add the image from your device. You can include the caption in the image or copy it separately for Instagram.
+
+Copy the title and artist for Instagram’s Music sticker. If the track is unavailable, try another Storymix draft or pick an available track from the same artist in Instagram.
+
 ## Installation
 
 On iPhone, use Safari’s **Share → Add to Home Screen**. On Android, use Chrome’s **Install app** or **Add to Home screen**. After the app caches its files, you can draft and export a Story offline using the starter catalog. Catalog searches, sync, and song links need a connection. Add the exported image in Instagram and use the music sticker to find the track.

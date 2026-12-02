@@ -47,3 +47,11 @@ dialog{color:var(--text);width:min(480px,calc(100% - 30px))}
 dialog::backdrop{background:#000a}
 #search{width:100%;margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#16161a;color:var(--text)}
 @media(max-width:720px){.bar,main{padding-inline:16px}main{padding-top:28px}.studio{grid-template-columns:1fr}.stage canvas{width:min(100%,228px)}}
+
+.export{display:grid;gap:12px}
+.export-actions{display:flex;gap:8px;flex-wrap:wrap}
+.caption-option{display:flex;align-items:center;gap:8px;font-size:.875rem}
+.caption-option input{accent-color:var(--accent);width:17px;height:17px}
+.export summary{cursor:pointer;font-size:.875rem}
+.export details p{margin-top:8px;font-size:.875rem}
+button:disabled{opacity:.55;cursor:default}
