@@ -1,19 +1,18 @@
 # Storymix
 
-Storymix helps you draft an Instagram Story from a photo, a mood, and your favorite artists. It suggests three song and caption pairings and photo edits you can preview, toggle, and export as a 1080 × 1920 image.
+[Open the hosted app](https://storymix-studio.greatcrest4.chatgpt.site). Storymix drafts an Instagram Story from a photo, a mood, and your favorite artists. It suggests music, captions, and edits you can preview, toggle, and export as a 1080 × 1920 image.
 
-## Run locally
+## Phase 2
 
-Start a static server from the repository root.
+- Browse live artist results from Apple's iTunes Search API and save up to 30 favorites.
+- Favorites sync to the signed-in account through ChatGPT Sites and Cloudflare D1. Browser favorites from Phase 1 carry over the first time you sync. If the service is unavailable, favorites can still be edited on the device.
+- The curated catalog supplies mood-tagged picks. Live tracks broaden coverage and use genre as a rough mood signal, with an explanation in each draft.
+- Your photo stays on the device. The service stores saved artist names and catalog IDs. Live search queries go to Apple's US catalog.
 
-```sh
-python3 -m http.server 3000 --directory dist
-```
+## Installation
 
-Open http://localhost:3000. There are no packages to install.
+On iPhone, use Safari’s **Share → Add to Home Screen**. On Android, use Chrome’s **Install app** or **Add to Home screen**. After the app caches its files, you can draft and export a Story offline using the starter catalog. Catalog searches, sync, and song links need a connection. Add the exported image in Instagram and use the music sticker to find the track.
 
-## Install on your phone
+## Hosted build
 
-Serve the `dist` directory over HTTPS. Open Storymix in Safari on iPhone and use **Share → Add to Home Screen**, or use **Install app** or **Add to Home screen** in Chrome on Android. After the app caches its files, drafting and export work offline. Song links require a connection.
-
-Photos are processed locally. The app saves artist preferences in your browser and uses a curated song catalog. To finish a Story, add the exported image in Instagram and find the track in the music sticker.
+Run `node scripts/build.mjs` to bundle the client into a Cloudflare Worker at `dist/server/index.js`. The hosted Worker uses the Sites-provided `oai-authenticated-user-id` header and a D1 database bound as `DB`. There are no Apple API credentials to configure.
