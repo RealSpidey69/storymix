@@ -17,8 +17,8 @@ import java.util.concurrent.*;
 import org.json.*;
 
 public final class MainActivity extends Activity {
-    private static final int INK=0xff171717, MUTED=0xff505050, BLUE=0xff345bb5,
-        PAPER=0xfff5f3ef, WHITE=0xfffdfbf7, CORAL=0xffff655c, RULE=0xffaca7a1;
+    private static final int INK=0xfff5f3ff, MUTED=0xffc0bad2, BLUE=0xffd1b7ff,
+        PAPER=0xff141119, WHITE=0xff241e2e, CORAL=0xffdecbff, RULE=0xff494052;
     private static final int ALL=StoryImage.EXPOSURE | StoryImage.COLOR | StoryImage.CAPTION;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newFixedThreadPool(3);
@@ -39,7 +39,10 @@ public final class MainActivity extends Activity {
     private Draft song;
     private final ArrayDeque<EditState> history=new ArrayDeque<>(), future=new ArrayDeque<>();
 
-    private LinearLayout tools, captionPanel, photoTools;
+    private LinearLayout tools, captionPanel, actionBar;
+    private FrameLayout stage;
+    private ScrollView controls;
+    private boolean expanded;
     private static final class EditState {
         final int edits, intensity, zoom, pan, placement;
         final Draft song;
@@ -103,7 +106,7 @@ public final class MainActivity extends Activity {
 
     private TextView headline(String value,int size,int color) {
         TextView title=text(value,size,color,false);
-        title.setTypeface(Typeface.create("serif",Typeface.NORMAL));
+        title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         title.setLetterSpacing(-.03f);
         if(Build.VERSION.SDK_INT>=28)title.setAccessibilityHeading(true);
         return title;
@@ -125,12 +128,12 @@ public final class MainActivity extends Activity {
     private TextView button(String label, boolean primary, Runnable action) {
         Button v=new Button(this);
         v.setText(label); v.setTextSize(14); v.setAllCaps(false);
-        v.setTextColor(primary?WHITE:INK);
+        v.setTextColor(primary?PAPER:INK);
         v.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         v.setGravity(Gravity.CENTER);v.setMinHeight(dp(48));v.setMinimumWidth(0);v.setMinWidth(0);
         v.setPadding(dp(12),dp(7),dp(12),dp(7));
         v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x29244adb),
-            surface(primary?INK:WHITE,INK,2),null));
+            surface(primary?CORAL:WHITE,0,14),null));
         v.setOnClickListener(view->action.run());
         return v;
     }
@@ -142,7 +145,7 @@ public final class MainActivity extends Activity {
     }
     private LinearLayout panel(LinearLayout parent) {
         LinearLayout box=col();box.setPadding(dp(14),dp(14),dp(14),dp(14));
-        box.setBackground(surface(WHITE,RULE,2));
+        box.setBackground(surface(WHITE,0,18));
         parent.addView(box,new LinearLayout.LayoutParams(-1,-2));return box;
     }
 
@@ -152,61 +155,70 @@ public final class MainActivity extends Activity {
             if(Build.VERSION.SDK_INT>=30){
                 Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
                 view.setPadding(bars.left,bars.top,bars.right,bars.bottom);
-                if(!artistScreen&&photoTools!=null){
-                    photoTools.setVisibility(insets.isVisible(WindowInsets.Type.ime())?View.GONE:View.VISIBLE);
+                if(!artistScreen&&stage!=null){
+                    stage.setVisibility(insets.isVisible(WindowInsets.Type.ime())?View.GONE:View.VISIBLE);
                 }
                 return WindowInsets.CONSUMED;
             }
             return insets;
         });
         if(Build.VERSION.SDK_INT<30) shell.setFitsSystemWindows(true);
-        LinearLayout bar=row();bar.setPadding(dp(18),dp(8),dp(18),dp(8));
-        bar.setBackgroundColor(PAPER);
-        weighted(bar,headline(title,artistScreen?33:38,INK));
+        LinearLayout bar=row();bar.setPadding(dp(16),dp(4),dp(16),dp(4));
+        weighted(bar,headline(title,artistScreen?25:22,INK));
         artistsButton=button(action,false,onAction);bar.addView(artistsButton);
         shell.addView(bar);
-        rule(shell,INK);
         if(!artistScreen){
-            photoTools=col();
-            photoTools.setPadding(dp(16),dp(8),dp(16),0);
-            shell.addView(photoTools);
+            stage=new FrameLayout(this);
+            LinearLayout.LayoutParams stageSize=new LinearLayout.LayoutParams(-1,0,1);
+            stageSize.setMargins(dp(10),0,dp(10),0);
+            shell.addView(stage,stageSize);
+            tools=col();
+            tools.setPadding(dp(10),dp(6),dp(10),0);
+            shell.addView(tools);
         }
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
-        root=col();root.setPadding(dp(16),dp(14),dp(16),dp(22));
-        scroll.addView(root);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        controls=new ScrollView(this);controls.setFillViewport(artistScreen);
+        root=col();root.setPadding(dp(10),dp(8),dp(10),dp(8));
+        controls.addView(root);
+        if(artistScreen){
+            shell.addView(controls,new LinearLayout.LayoutParams(-1,0,1));
+        }else{
+            int available=getResources().getConfiguration().screenHeightDp;
+            shell.addView(controls,new LinearLayout.LayoutParams(-1,dp(Math.min(310,Math.max(104,available*34/100)))));
+            actionBar=row();actionBar.setPadding(dp(10),dp(7),dp(10),dp(7));
+            shell.addView(actionBar);
+        }
         setContentView(shell);
     }
 
     private void showStudio() {
         artistScreen=false;searchId++;
         page("Storymix","Artists"+(favorites.isEmpty()?"":" · "+favorites.size()),this::showArtists);
-        FrameLayout photo=new FrameLayout(this);
-        photo.setBackground(surface(BLUE,0,2));
-        photo.setClipToOutline(true);
-        preview=new CanvasPreview();photo.addView(preview,new FrameLayout.LayoutParams(-1,-1));
-        compare=button("Before",false,()->{original=!original;updatePreview();});
-        compare.setOnTouchListener((v,event)->{
+        stage.setBackground(surface(0xff211b29,0,22));
+        stage.setClipToOutline(true);
+        preview=new CanvasPreview();
+        stage.addView(preview,new FrameLayout.LayoutParams(-1,-1));
+        compare=button("Compare",false,()->{original=!original;updatePreview();});
+        compare.setOnTouchListener((view,event)->{
             switch(event.getActionMasked()){
                 case MotionEvent.ACTION_DOWN:
                     comparing=true;preview.invalidate();return true;
-                case MotionEvent.ACTION_UP: case MotionEvent.ACTION_CANCEL:
+                case MotionEvent.ACTION_UP:
+                    if(original)view.performClick();
+                    comparing=false;preview.invalidate();return true;
+                case MotionEvent.ACTION_CANCEL:
                     comparing=false;preview.invalidate();return true;
                 default:return true;
             }
         });
-        compare.setOnLongClickListener(v->{original=!original;updatePreview();return true;});
-        compare.setBackground(new RippleDrawable(ColorStateList.valueOf(0x30244adb),
-            surface(WHITE,INK,2),null));
-        FrameLayout.LayoutParams overlay=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);
-        overlay.setMargins(0,dp(10),dp(10),0);photo.addView(compare,overlay);
-        int height=Math.min(400,Math.max(115,getResources().getConfiguration().screenHeightDp*39/100));
-        photoTools.addView(photo,new LinearLayout.LayoutParams(-1,dp(height)));
-        gap(photoTools,6);
-        TextView choose=button("Choose photo",false,this::pickPhoto);
-        choose.setBackground(new RippleDrawable(ColorStateList.valueOf(0x28000000),surface(CORAL,INK,2),null));
-        pair(photoTools,choose,button("Use sample",false,this::sample));
-        gap(photoTools,8);
-        tools=col();photoTools.addView(tools);
+        compare.setBackground(new RippleDrawable(ColorStateList.valueOf(0x35ffffff),
+            surface(0xdf191520,0x66ffffff,22),null));
+        FrameLayout.LayoutParams comparePosition=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);
+        comparePosition.setMargins(0,dp(8),dp(8),0);stage.addView(compare,comparePosition);
+        TextView choose=button("Photo",false,this::pickPhoto);
+        choose.setContentDescription("Choose a photo");
+        weighted(actionBar,choose);
+        actionBar.addView(new View(this),new LinearLayout.LayoutParams(dp(8),1));
+        weighted(actionBar,button("Share draft",true,this::previewExport));
         showToolbar();
         editPanel=panel(root);
         LinearLayout moodPanel=col();editPanel.addView(moodPanel); moodPanel.addView(headline("Mood",26,INK));
@@ -220,8 +232,8 @@ public final class MainActivity extends Activity {
             item.setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{BLUE,INK}));
             item.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
             android.graphics.drawable.StateListDrawable background=new android.graphics.drawable.StateListDrawable();
-            background.addState(new int[]{android.R.attr.state_checked},surface(0xffe1e8fa,BLUE,2));
-            background.addState(new int[]{},surface(PAPER,RULE,2));
+            background.addState(new int[]{android.R.attr.state_checked},surface(0xff413354,BLUE,12));
+            background.addState(new int[]{},surface(PAPER,0,12));
             item.setBackground(background);
             RadioGroup.LayoutParams size=new RadioGroup.LayoutParams(0,-2,1);size.setMargins(dp(2),0,dp(2),0);
             radios.addView(item,size);item.setChecked(option.equals(mood));
@@ -233,12 +245,6 @@ public final class MainActivity extends Activity {
         moodPanel.addView(radios);
         draftPanel=panel(root);
         captionPanel=panel(root);
-        gap(root,12);
-        LinearLayout export=panel(root);export.setBackground(surface(CORAL,INK,2));
-        export.addView(headline("Finish in Instagram",28,INK));
-        export.addView(text("Add the exported image to your Story, then find the song in the Music sticker.",14,INK,false));
-        gap(export,8);
-        export.addView(button("Preview export",true,this::previewExport));
         updateDrafts();showEdits();showCaption();showTab();
     }
 
@@ -247,24 +253,26 @@ public final class MainActivity extends Activity {
         LinearLayout bar=row();
         bar.setBackgroundColor(PAPER);
         String[] labels={"Looks","Music","Caption"};
-        int[] fills={CORAL,BLUE,WHITE};
         for(int i=0;i<labels.length;i++){
             int index=i;
-            TextView item=button(labels[i],tab==i,()->{tab=index;showToolbar();showTab();});
-            item.setSelected(tab==i);
-            item.setTextColor(tab==i&&i==1?WHITE:INK);
-            item.setBackground(new RippleDrawable(ColorStateList.valueOf(0x24000000),
-                surface(tab==i?fills[i]:PAPER,tab==i?INK:RULE,0),null));
+            boolean active=expanded&&tab==i;
+            TextView item=button(labels[i],active,()->{
+                expanded=!(expanded&&tab==index);
+                tab=index;showToolbar();showTab();
+            });
+            item.setSelected(active);
+            if(i>0)bar.addView(new View(this),new LinearLayout.LayoutParams(dp(6),1));
             weighted(bar,item);
         }
         tools.addView(bar);
-        rule(tools,INK);
     }
 
     private void showTab(){
         editPanel.setVisibility(tab==0?View.VISIBLE:View.GONE);
         draftPanel.setVisibility(tab==1?View.VISIBLE:View.GONE);
         captionPanel.setVisibility(tab==2?View.VISIBLE:View.GONE);
+        controls.setVisibility(expanded?View.VISIBLE:View.GONE);
+        controls.scrollTo(0,0);
     }
 
     private LinearLayout lookControls;
@@ -301,6 +309,7 @@ public final class MainActivity extends Activity {
         crop.setVisibility(View.GONE);
         lookControls.addView(button("Crop controls",false,()->crop.setVisibility(crop.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE)));
         lookControls.addView(crop,cropSize);
+        lookControls.addView(button("Try sample photo",false,this::sample));
         pair(lookControls,button("Undo",false,()->step(history,future)),button("Redo",false,()->step(future,history)));
     }
 
@@ -421,7 +430,7 @@ public final class MainActivity extends Activity {
 
     private void updatePreview(){
         if(preview==null||artistScreen)return;
-        compare.setText(original?"After":"Hold to compare");
+        compare.setText(original?"Show edits":"Hold to compare");
         compare.setContentDescription(original?"Show edited preview":"Hold to see the original. Activate to switch views.");
         preview.invalidate();
     }
@@ -592,7 +601,7 @@ public final class MainActivity extends Activity {
         searchInput.setContentDescription("Search artists in Apple Music");
         searchInput.setTextSize(16);searchInput.setTextColor(INK);searchInput.setHintTextColor(MUTED);
         searchInput.setPadding(dp(15),dp(8),dp(15),dp(8));searchInput.setMinHeight(dp(52));
-        searchInput.setBackground(surface(WHITE,INK,2));
+        searchInput.setBackground(surface(WHITE,RULE,14));
         searchInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(120)});
         root.addView(searchInput,new LinearLayout.LayoutParams(-1,-2));
         gap(root,10);results=col();root.addView(results);gap(root,12);savedPanel=panel(root);showSaved();
@@ -610,7 +619,7 @@ public final class MainActivity extends Activity {
         showStudio();
     }
 
-    @Override public void onBackPressed(){if(artistScreen)leaveArtists();else super.onBackPressed();}
+    @Override public void onBackPressed(){if(artistScreen)leaveArtists();else if(expanded){expanded=false;showToolbar();showTab();}else super.onBackPressed();}
 
     private void showSaved() {
         savedPanel.removeAllViews();savedPanel.addView(headline("Saved artists",27,INK));
@@ -649,7 +658,7 @@ public final class MainActivity extends Activity {
 
     private void artistRow(LinearLayout list,String name,long id){
         gap(list,5);LinearLayout line=row();line.setPadding(dp(12),dp(4),dp(4),dp(4));
-        line.setBackground(surface(WHITE,RULE,2));
+        line.setBackground(surface(WHITE,0,18));
         weighted(line,text(name,16,INK,true));
         TextView action=button(favorite(name)?"Remove":"Save",false,()->{
             if(favorite(name)){favorites.keySet().removeIf(item->item.equalsIgnoreCase(name));}
@@ -757,7 +766,7 @@ public final class MainActivity extends Activity {
         LinearLayout container=col();container.setGravity(Gravity.CENTER);
         container.addView(frame,new LinearLayout.LayoutParams(-1,dp(Math.min(440,getResources().getConfiguration().screenHeightDp/2))));
         android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
-            .setTitle("Export preview · 9:16").setView(container)
+            .setTitle("Share draft").setMessage("Add the image to Instagram, then find your track in the Music sticker.").setView(container)
             .setNegativeButton("Back",null).setNeutralButton("Save",(d,w)->export(false))
             .setPositiveButton("Share",(d,w)->export(true)).create();
         dialog.setOnDismissListener(d->{frame.setImageDrawable(null);bitmap.recycle();});
