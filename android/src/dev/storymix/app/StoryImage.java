@@ -37,10 +37,10 @@ final class StoryImage {
         return tint(mood) == 0 ? "Richer color" : tint(mood) > 0 ? "Warmer color" : "Cooler color";
     }
 
-    void draw(Canvas target, int width, int height, String mood, int edits, String caption, float intensity) {
+    void draw(Canvas target, int width, int height, String mood, int edits, String caption, float intensity, int zoom, int pan, int placement) {
         target.save();
         target.scale(width / 1080f, height / 1920f);
-        float scale = Math.max(1080f / bitmap.getWidth(), 1920f / bitmap.getHeight());
+        float scale = Math.max(1080f / bitmap.getWidth(), 1920f / bitmap.getHeight()) * zoom / 100f;
         float w = bitmap.getWidth() * scale, h = bitmap.getHeight() * scale;
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         float tint = (edits & COLOR) != 0 ? tint(mood) * intensity : 0;
@@ -52,7 +52,9 @@ final class StoryImage {
         }));
         paint.setColorFilter(new ColorMatrixColorFilter(matrix));
         target.drawColor(Color.BLACK);
-        target.drawBitmap(bitmap, null, new RectF((1080-w)/2,(1920-h)/2,(1080+w)/2,(1920+h)/2), paint);
+        float left = (1080 - w) / 2f;
+        float top = (1920 - h) * pan / 100f;
+        target.drawBitmap(bitmap, null, new RectF(left,top,left+w,top+h), paint);
         if ((edits & CAPTION) != 0 && !caption.isEmpty()) {
             TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             text.setTextSize(60);
@@ -62,16 +64,17 @@ final class StoryImage {
                 .setAlignment(Layout.Alignment.ALIGN_CENTER).build();
             paint.setColorFilter(null);
             paint.setColor(0xb5192033);
-            target.drawRoundRect(70, 1450, 1010, 1510 + layout.getHeight(), 26, 26, paint);
-            target.translate(110,1480);
+            float y = placement == 0 ? 250 : placement == 1 ? (1920 - layout.getHeight()) / 2f : 1450;
+            target.drawRoundRect(70, y, 1010, y + 60 + layout.getHeight(), 26, 26, paint);
+            target.translate(110,y + 30);
             layout.draw(target);
         }
         target.restore();
     }
 
-    Bitmap render(String mood, int edits, String caption, float intensity) {
+    Bitmap render(String mood, int edits, String caption, float intensity, int zoom, int pan, int placement) {
         Bitmap result = Bitmap.createBitmap(1080,1920,Bitmap.Config.ARGB_8888);
-        draw(new Canvas(result),1080,1920,mood,edits,caption,intensity);
+        draw(new Canvas(result),1080,1920,mood,edits,caption,intensity,zoom,pan,placement);
         return result;
     }
 }

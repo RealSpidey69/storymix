@@ -41,6 +41,22 @@ final class MusicCatalog {
         return new JSONArray(unique.values());
     }
 
+    static JSONArray searchTracks(String term) throws Exception {
+        Uri endpoint = Uri.parse("https://itunes.apple.com/search").buildUpon()
+            .appendQueryParameter("country","US").appendQueryParameter("term",term)
+            .appendQueryParameter("entity","song").appendQueryParameter("explicit","No")
+            .appendQueryParameter("limit","20").build();
+        JSONArray rows=fetch(endpoint);
+        LinkedHashMap<String, JSONObject> unique=new LinkedHashMap<>();
+        for(int i=0;i<rows.length();i++){
+            JSONObject row=rows.getJSONObject(i);
+            String name=row.optString("trackName"), artist=row.optString("artistName");
+            if(!name.isEmpty()&&!artist.isEmpty()&&!"explicit".equals(row.optString("trackExplicitness")))
+                unique.putIfAbsent((name+" / "+artist).toLowerCase(Locale.ROOT),row);
+        }
+        return new JSONArray(unique.values());
+    }
+
     static JSONArray tracks(long artistId) throws Exception {
         Uri endpoint = Uri.parse("https://itunes.apple.com/lookup").buildUpon()
             .appendQueryParameter("country", "US").appendQueryParameter("id", Long.toString(artistId))

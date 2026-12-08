@@ -31,17 +31,20 @@ public final class MainActivity extends Activity {
     private String mood = moods[0];
     private int selected = 0, edits = ALL, searchId, photoId;
     private boolean original, comparing, artistScreen;
-    private int intensity=100, tab;
+    private int intensity=100, tab, zoom=100, pan=50, placement=2;
+    private boolean exporting;
+    private final ExecutorService imageWork=Executors.newSingleThreadExecutor();
     private String captionOverride;
     private Draft song;
-    private final ArrayDeque<EditState> history=new ArrayDeque<>();
+    private final ArrayDeque<EditState> history=new ArrayDeque<>(), future=new ArrayDeque<>();
 
     private LinearLayout tools, captionPanel, photoTools;
     private static final class EditState {
-        final int edits, intensity;
+        final int edits, intensity, zoom, pan, placement;
+        final Draft song;
         final String mood, caption;
-        EditState(int edits,int intensity,String mood,String caption){
-            this.edits=edits;this.intensity=intensity;this.mood=mood;this.caption=caption;
+        EditState(int edits,int intensity,String mood,String caption,int zoom,int pan,int placement,Draft song){
+            this.edits=edits;this.intensity=intensity;this.mood=mood;this.caption=caption;this.zoom=zoom;this.pan=pan;this.placement=placement;this.song=song;
         }
     }
     private LinearLayout root, draftPanel, editPanel, results, savedPanel;
@@ -106,11 +109,11 @@ public final class MainActivity extends Activity {
     }
 
     private TextView button(String label, boolean primary, Runnable action) {
-        TextView v=new Button(this);
-        v.setText(label); v.setTextSize(14); ((Button)v).setAllCaps(false);
+        Button v=new Button(this);
+        v.setText(label); v.setTextSize(14); v.setAllCaps(false);
         v.setTextColor(primary?Color.WHITE:INK);
         v.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-        v.setGravity(Gravity.CENTER);v.setMinHeight(dp(48));v.setMinimumWidth(0);((Button)v).setMinWidth(0);
+        v.setGravity(Gravity.CENTER);v.setMinHeight(dp(48));v.setMinimumWidth(0);v.setMinWidth(0);
         v.setPadding(dp(12),dp(7),dp(12),dp(7));
         v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x29244adb),
             glass(primary?BLUE:0xf2ffffff,primary?0xff657ff1:0xffdce3f1,24),null));
@@ -268,7 +271,14 @@ public final class MainActivity extends Activity {
             public void onStopTrackingTouch(SeekBar bar){showDraft();}
         });
         lookControls.addView(slider);
-        lookControls.addView(button("Undo edit",false,this::undo));
+        android.widget.LinearLayout crop=col();
+        crop.addView(adjustment("Crop zoom",100,200,zoom,value->zoom=value));
+        crop.addView(adjustment("Vertical framing",0,100,pan,value->pan=value));
+        LinearLayout.LayoutParams cropSize=new LinearLayout.LayoutParams(-1,-2);
+        crop.setVisibility(View.GONE);
+        lookControls.addView(button("Crop controls",false,()->crop.setVisibility(crop.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE)));
+        lookControls.addView(crop,cropSize);
+        pair(lookControls,button("Undo",false,()->step(history,future)),button("Redo",false,()->step(future,history)));
     }
 
     private void addEdit(LinearLayout box,String label,int bit) {
@@ -280,7 +290,7 @@ public final class MainActivity extends Activity {
                 int width=getHeight()*9/16;
                 canvas.translate((getWidth()-width)/2f,0);
                 canvas.clipRect(0,0,width,getHeight());
-                image.draw(canvas,width,getHeight(),mood,bit,"",1f);
+                image.draw(canvas,width,getHeight(),mood,bit,"",1f,zoom,pan,placement);
                 canvas.restore();
             }
         };
@@ -297,16 +307,42 @@ public final class MainActivity extends Activity {
         weighted(box,tile);
     }
 
-    private void remember(){
-        if(history.size()==30)history.removeFirst();
-        history.addLast(new EditState(edits,intensity,mood,captionOverride));
+    private EditState snapshot(){
+        return new EditState(edits,intensity,mood,captionOverride,zoom,pan,placement,song);
     }
 
-    private void undo(){
-        if(history.isEmpty()){toast("No edits to undo.");return;}
-        EditState previous=history.removeLast();
+    private void remember(){
+        if(history.size()==30)history.removeFirst();
+        history.addLast(snapshot());
+        future.clear();
+    }
+
+    private void step(ArrayDeque<EditState> from, ArrayDeque<EditState> to){
+        if(from.isEmpty()){toast("No more changes.");return;}
+        to.addLast(snapshot());
+        EditState previous=from.removeLast();
         edits=previous.edits;intensity=previous.intensity;mood=previous.mood;captionOverride=previous.caption;
+        zoom=previous.zoom;pan=previous.pan;placement=previous.placement;song=previous.song;
         original=false;showStudio();saveDraft();
+    }
+
+    private LinearLayout adjustment(String name,int min,int max,int current,java.util.function.IntConsumer update){
+        LinearLayout box=col();
+        TextView label=text(name+" · "+current+"%",14,MUTED,false);
+        SeekBar bar=new SeekBar(this);bar.setMax(max-min);bar.setProgress(current-min);
+        bar.setContentDescription(name);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            private boolean tracking;
+            public void onStartTrackingTouch(SeekBar source){remember();tracking=true;}
+            public void onProgressChanged(SeekBar source,int value,boolean user){
+                if(!user)return;
+                if(!tracking)remember();
+                update.accept(min+value);label.setText(name+" · "+(min+value)+"%");
+                original=false;updatePreview();saveDraft();
+            }
+            public void onStopTrackingTouch(SeekBar source){tracking=false;}
+        });
+        box.addView(label);box.addView(bar);return box;
     }
 
     private void showCaption(){
@@ -334,6 +370,16 @@ public final class MainActivity extends Activity {
             updatePreview();showDraft();saveDraft();
         });
         captionPanel.addView(include);
+        LinearLayout positions=row();
+        String[] labels={"Top","Middle","Bottom"};
+        for(int i=0;i<labels.length;i++){
+            int position=i;
+            weighted(positions,button(labels[i],placement==i,()->{
+                if(placement==position)return;
+                remember();placement=position;updatePreview();saveDraft();showCaption();
+            }));
+        }
+        captionPanel.addView(positions);
         captionPanel.addView(button("Copy caption",false,()->copy(caption())));
     }
 
@@ -346,7 +392,7 @@ public final class MainActivity extends Activity {
             if(width<=0||height<=0)return;
             canvas.save();canvas.translate((getWidth()-width)/2f,(getHeight()-height)/2f);
             canvas.clipRect(0,0,width,height);
-            image.draw(canvas,width,height,mood,original||comparing?0:edits,caption(),intensity/100f);canvas.restore();
+            image.draw(canvas,width,height,mood,original||comparing?0:edits,caption(),intensity/100f,original||comparing?100:zoom,original||comparing?50:pan,placement);canvas.restore();
         }
     }
 
@@ -444,12 +490,62 @@ public final class MainActivity extends Activity {
             if(option.title.equals(draft.title)&&option.artist.equals(draft.artist))continue;
             gap(draftPanel,5);
             draftPanel.addView(button(option.title+" · "+option.artist,false,()->{
-                captionOverride=caption();selected=index;song=option;
+                remember();captionOverride=caption();selected=index;song=option;
                 showDraft();updatePreview();saveDraft();
             }));
         }
         gap(draftPanel,5);
-        draftPanel.addView(button("Find more artists",false,this::showArtists));
+        pair(draftPanel,button("Find a song",true,this::findSong),button("Favorite artists",false,this::showArtists));
+    }
+
+    private void findSong(){
+        LinearLayout body=col();body.setPadding(dp(16),dp(10),dp(16),dp(10));
+        EditText query=new EditText(this);query.setSingleLine(true);query.setHint("Song or artist");
+        query.setFilters(new InputFilter[]{new InputFilter.LengthFilter(120)});
+        query.setContentDescription("Search for a song");
+        query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        body.addView(query);
+        LinearLayout matches=col();
+        ScrollView area=new ScrollView(this);area.addView(matches);
+        body.addView(area,new LinearLayout.LayoutParams(-1,dp(Math.min(290,getResources().getConfiguration().screenHeightDp/3))));
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Find a song")
+            .setView(body).setNegativeButton("Close",null).create();
+        int[] revision={0};
+        Runnable search=()->{
+            int request=++revision[0];
+            matches.removeAllViews();
+            String term=query.getText().toString().trim();
+            if(term.length()<2){
+                matches.addView(text("Enter at least two characters.",14,MUTED,false));return;
+            }
+            matches.addView(text("Searching Apple Music…",14,MUTED,false));
+            network.execute(()->{
+                JSONArray found=null;
+                try{found=MusicCatalog.searchTracks(term);}catch(Exception ignored){}
+                JSONArray tracks=found;
+                main.post(()->{
+                    if(isDestroyed()||!dialog.isShowing()||revision[0]!=request)return;
+                    matches.removeAllViews();
+                    if(tracks==null){matches.addView(text("Search unavailable. Try again.",14,MUTED,false));return;}
+                    if(tracks.length()==0)matches.addView(text("No songs found. Try a different title.",14,MUTED,false));
+                    for(int i=0;i<tracks.length();i++){
+                        JSONObject track=tracks.optJSONObject(i);
+                        Draft option=new Draft(track.optString("artistName"),track.optString("trackName"),0,
+                            genreMatch(track.optString("primaryGenreName"))?5:0,track.optString("artworkUrl100"));
+                        matches.addView(button(option.title+" · "+option.artist,false,()->{
+                            remember();captionOverride=caption();song=option;
+                            showDraft();updatePreview();saveDraft();dialog.dismiss();
+                        }));
+                    }
+                });
+            });
+        };
+        body.addView(button("Search catalog",true,search));
+        query.setOnEditorActionListener((field,action,event)->{
+            if(action!=android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH)return false;
+            search.run();return true;
+        });
+        dialog.show();
     }
 
     private final android.util.LruCache<String,Bitmap> artwork=new android.util.LruCache<>(16);
@@ -567,7 +663,7 @@ public final class MainActivity extends Activity {
 
     private void useImage(Bitmap bitmap){
         if(bitmap==null){toast("Could not read this photo.");return;}
-        image=new StoryImage(bitmap);edits=ALL;intensity=100;original=false;captionOverride=null;song=null;history.clear();
+        image=new StoryImage(bitmap);edits=ALL;intensity=100;original=false;captionOverride=null;song=null;history.clear();future.clear();zoom=100;pan=50;placement=2;
         savePhoto(bitmap);
         if(!artistScreen){showEdits();updateDrafts();showCaption();}
         saveDraft();
@@ -629,7 +725,7 @@ public final class MainActivity extends Activity {
     private void previewExport(){
         if(image==null)return;
         ImageView frame=new ImageView(this);
-        Bitmap bitmap=image.render(mood,edits,caption(),intensity/100f);
+        Bitmap bitmap=image.render(mood,edits,caption(),intensity/100f,zoom,pan,placement);
         frame.setImageBitmap(bitmap);frame.setAdjustViewBounds(true);
         frame.setScaleType(ImageView.ScaleType.FIT_CENTER);
         LinearLayout container=col();container.setGravity(Gravity.CENTER);
@@ -662,6 +758,7 @@ public final class MainActivity extends Activity {
     private void saveDraft(){
         Draft active=song==null?(drafts.isEmpty()?null:drafts.get(selected)):song;
         SharedPreferences.Editor saved=getPreferences(0).edit().putString("draftMood",mood)
+            .putInt("draftZoom",zoom).putInt("draftPan",pan).putInt("draftPlacement",placement)
             .putInt("draftEdits",edits).putInt("draftIntensity",intensity).putString("draftCaption",captionOverride);
         if(active!=null)saved.putString("draftSong",active.title).putString("draftArtist",active.artist)
             .putInt("draftFit",active.fit).putString("draftArt",active.art);
@@ -674,6 +771,9 @@ public final class MainActivity extends Activity {
         if(Arrays.asList(moods).contains(previousMood))mood=previousMood;
         edits=saved.getInt("draftEdits",ALL)&ALL;
         intensity=Math.max(0,Math.min(150,saved.getInt("draftIntensity",100)));
+        zoom=Math.max(100,Math.min(200,saved.getInt("draftZoom",100)));
+        pan=Math.max(0,Math.min(100,saved.getInt("draftPan",50)));
+        placement=Math.max(0,Math.min(2,saved.getInt("draftPlacement",2)));
         captionOverride=saved.getString("draftCaption",null);
         String title=saved.getString("draftSong","");
         if(!title.isEmpty())song=new Draft(saved.getString("draftArtist",""),title,0,saved.getInt("draftFit",0),saved.getString("draftArt",""));
@@ -686,16 +786,36 @@ public final class MainActivity extends Activity {
     @Override protected void onStop(){saveDraft();super.onStop();}
 
     private void export(boolean share){
-        if(image==null||(!share&&pending!=null))return;
+        if(image==null||exporting||(!share&&pending!=null))return;
         File folder=new File(getCacheDir(),"shared");
         if(!folder.isDirectory()&&!folder.mkdirs()){toast("Could not prepare the image.");return;}
         File[] old=folder.listFiles();if(old!=null)for(File file:old)if(System.currentTimeMillis()-file.lastModified()>86400000L)file.delete();
         File file=new File(folder,"storymix-"+UUID.randomUUID()+".jpg");
-        Bitmap bitmap=image.render(mood,edits,caption(),intensity/100f);
-        try(OutputStream output=new FileOutputStream(file)){
-            if(!bitmap.compress(Bitmap.CompressFormat.JPEG,93,output))throw new IOException("Cannot encode");
-        }catch(IOException failure){file.delete();toast("Could not prepare the image.");return;}
-        finally{bitmap.recycle();}
+        StoryImage source=image;
+        String selectedMood=mood, text=caption();
+        int selectedEdits=edits, selectedZoom=zoom, selectedPan=pan, selectedPlacement=placement;
+        float strength=intensity/100f;
+        exporting=true;
+        toast("Preparing Story image…");
+        imageWork.execute(()->{
+            Bitmap bitmap=null;
+            boolean ready=false;
+            try(OutputStream output=new FileOutputStream(file)){
+                bitmap=source.render(selectedMood,selectedEdits,text,strength,selectedZoom,selectedPan,selectedPlacement);
+                ready=bitmap.compress(Bitmap.CompressFormat.JPEG,93,output);
+            }catch(IOException|RuntimeException failure){ready=false;}
+            finally{if(bitmap!=null)bitmap.recycle();}
+            if(!ready)file.delete();
+            boolean encoded=ready;
+            main.post(()->{
+                exporting=false;
+                if(isDestroyed()||isFinishing()){file.delete();return;}
+                if(encoded)sendExport(file,share);else toast("Could not prepare the image.");
+            });
+        });
+    }
+
+    private void sendExport(File file,boolean share){
         if(!share){
             pending=file;
             launchPicker(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -714,5 +834,5 @@ public final class MainActivity extends Activity {
         toast("Copied.");
     }
     private void toast(String value){Toast.makeText(this,value,Toast.LENGTH_SHORT).show();}
-    @Override protected void onDestroy(){main.removeCallbacksAndMessages(null);network.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){main.removeCallbacksAndMessages(null);network.shutdownNow();imageWork.shutdown();super.onDestroy();}
 }
