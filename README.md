@@ -34,4 +34,4 @@ Run `android/build.sh` to build an APK. The build uses Node.js to bundle the sta
 
 The web interface follows [Parchment Atelier](DESIGN.md), adapted to the Story editor. The font files and their licenses are bundled in `dist/fonts` for offline use.
 
-The native Android design adapts the supplied Liquid Glass reference with translucent controls, highlighted edges, and system ripple feedback.
+The native Android design uses editorial serif headings, coral and cobalt color blocks, and ruled dividers.

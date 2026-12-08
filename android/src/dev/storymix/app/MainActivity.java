@@ -17,7 +17,8 @@ import java.util.concurrent.*;
 import org.json.*;
 
 public final class MainActivity extends Activity {
-    private static final int INK=0xff101930, MUTED=0xff45536e, BLUE=0xff244adb, PAPER=0xfff7f8fc;
+    private static final int INK=0xff171717, MUTED=0xff505050, BLUE=0xff345bb5,
+        PAPER=0xfff5f3ef, WHITE=0xfffdfbf7, CORAL=0xffff655c, RULE=0xffaca7a1;
     private static final int ALL=StoryImage.EXPOSURE | StoryImage.COLOR | StoryImage.CAPTION;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newFixedThreadPool(3);
@@ -92,13 +93,26 @@ public final class MainActivity extends Activity {
     private LinearLayout col() {LinearLayout v=new LinearLayout(this); v.setOrientation(LinearLayout.VERTICAL);return v;}
     private LinearLayout row() {LinearLayout v=new LinearLayout(this);v.setGravity(Gravity.CENTER_VERTICAL);return v;}
 
-    private GradientDrawable glass(int color, int border, int radius) {
-        GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            new int[]{color,Color.argb(Color.alpha(color),Math.max(0,Color.red(color)-9),
-                Math.max(0,Color.green(color)-5),Color.blue(color))});
+    private GradientDrawable surface(int fill,int border,int radius) {
+        GradientDrawable shape=new GradientDrawable();
+        shape.setColor(fill);
         shape.setCornerRadius(dp(radius));
-        shape.setStroke(dp(1),border);
+        if(border!=0)shape.setStroke(dp(1),border);
         return shape;
+    }
+
+    private TextView headline(String value,int size,int color) {
+        TextView title=text(value,size,color,false);
+        title.setTypeface(Typeface.create("serif",Typeface.NORMAL));
+        title.setLetterSpacing(-.03f);
+        if(Build.VERSION.SDK_INT>=28)title.setAccessibilityHeading(true);
+        return title;
+    }
+
+    private void rule(LinearLayout parent,int color) {
+        View line=new View(this);
+        line.setBackgroundColor(color);
+        parent.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));
     }
 
     private TextView text(String value,int size,int color,boolean bold) {
@@ -111,12 +125,12 @@ public final class MainActivity extends Activity {
     private TextView button(String label, boolean primary, Runnable action) {
         Button v=new Button(this);
         v.setText(label); v.setTextSize(14); v.setAllCaps(false);
-        v.setTextColor(primary?Color.WHITE:INK);
+        v.setTextColor(primary?WHITE:INK);
         v.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         v.setGravity(Gravity.CENTER);v.setMinHeight(dp(48));v.setMinimumWidth(0);v.setMinWidth(0);
         v.setPadding(dp(12),dp(7),dp(12),dp(7));
         v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x29244adb),
-            glass(primary?BLUE:0xf2ffffff,primary?0xff657ff1:0xffdce3f1,24),null));
+            surface(primary?INK:WHITE,INK,2),null));
         v.setOnClickListener(view->action.run());
         return v;
     }
@@ -128,7 +142,7 @@ public final class MainActivity extends Activity {
     }
     private LinearLayout panel(LinearLayout parent) {
         LinearLayout box=col();box.setPadding(dp(14),dp(14),dp(14),dp(14));
-        box.setBackground(glass(0xfaffffff,0xffdce3f1,22));
+        box.setBackground(surface(WHITE,RULE,2));
         parent.addView(box,new LinearLayout.LayoutParams(-1,-2));return box;
     }
 
@@ -147,10 +161,11 @@ public final class MainActivity extends Activity {
         });
         if(Build.VERSION.SDK_INT<30) shell.setFitsSystemWindows(true);
         LinearLayout bar=row();bar.setPadding(dp(18),dp(8),dp(18),dp(8));
-        bar.setBackground(glass(0xf5ffffff,0xffe1e6f1,0));
-        weighted(bar,text(title,25,INK,true));
+        bar.setBackgroundColor(PAPER);
+        weighted(bar,headline(title,artistScreen?33:38,INK));
         artistsButton=button(action,false,onAction);bar.addView(artistsButton);
         shell.addView(bar);
+        rule(shell,INK);
         if(!artistScreen){
             photoTools=col();
             photoTools.setPadding(dp(16),dp(8),dp(16),0);
@@ -166,7 +181,7 @@ public final class MainActivity extends Activity {
         artistScreen=false;searchId++;
         page("Storymix","Artists"+(favorites.isEmpty()?"":" · "+favorites.size()),this::showArtists);
         FrameLayout photo=new FrameLayout(this);
-        photo.setBackground(glass(0xff1c2640,0xff354465,22));
+        photo.setBackground(surface(BLUE,0,2));
         photo.setClipToOutline(true);
         preview=new CanvasPreview();photo.addView(preview,new FrameLayout.LayoutParams(-1,-1));
         compare=button("Before",false,()->{original=!original;updatePreview();});
@@ -181,18 +196,20 @@ public final class MainActivity extends Activity {
         });
         compare.setOnLongClickListener(v->{original=!original;updatePreview();return true;});
         compare.setBackground(new RippleDrawable(ColorStateList.valueOf(0x30244adb),
-            glass(0xe9ffffff,0xfff4f7ff,24),null));
+            surface(WHITE,INK,2),null));
         FrameLayout.LayoutParams overlay=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);
         overlay.setMargins(0,dp(10),dp(10),0);photo.addView(compare,overlay);
         int height=Math.min(400,Math.max(115,getResources().getConfiguration().screenHeightDp*39/100));
         photoTools.addView(photo,new LinearLayout.LayoutParams(-1,dp(height)));
         gap(photoTools,6);
-        pair(photoTools,button("Choose photo",true,this::pickPhoto),button("Use sample",false,this::sample));
+        TextView choose=button("Choose photo",false,this::pickPhoto);
+        choose.setBackground(new RippleDrawable(ColorStateList.valueOf(0x28000000),surface(CORAL,INK,2),null));
+        pair(photoTools,choose,button("Use sample",false,this::sample));
         gap(photoTools,8);
         tools=col();photoTools.addView(tools);
         showToolbar();
         editPanel=panel(root);
-        LinearLayout moodPanel=col();editPanel.addView(moodPanel); moodPanel.addView(text("Mood",18,INK,true));
+        LinearLayout moodPanel=col();editPanel.addView(moodPanel); moodPanel.addView(headline("Mood",26,INK));
         gap(moodPanel,5);
         RadioGroup radios=new RadioGroup(this);radios.setOrientation(LinearLayout.HORIZONTAL);
         for(String option:moods){
@@ -203,8 +220,8 @@ public final class MainActivity extends Activity {
             item.setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{BLUE,INK}));
             item.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
             android.graphics.drawable.StateListDrawable background=new android.graphics.drawable.StateListDrawable();
-            background.addState(new int[]{android.R.attr.state_checked},glass(0xffe8eeff,0xff879de8,18));
-            background.addState(new int[]{},glass(0xfff3f6fc,0xffeef1f9,18));
+            background.addState(new int[]{android.R.attr.state_checked},surface(0xffe1e8fa,BLUE,2));
+            background.addState(new int[]{},surface(PAPER,RULE,2));
             item.setBackground(background);
             RadioGroup.LayoutParams size=new RadioGroup.LayoutParams(0,-2,1);size.setMargins(dp(2),0,dp(2),0);
             radios.addView(item,size);item.setChecked(option.equals(mood));
@@ -217,8 +234,9 @@ public final class MainActivity extends Activity {
         draftPanel=panel(root);
         captionPanel=panel(root);
         gap(root,12);
-        LinearLayout export=panel(root);export.addView(text("Finish in Instagram",19,INK,true));
-        export.addView(text("Add the exported image to your Story, then find the song in the Music sticker.",14,MUTED,false));
+        LinearLayout export=panel(root);export.setBackground(surface(CORAL,INK,2));
+        export.addView(headline("Finish in Instagram",28,INK));
+        export.addView(text("Add the exported image to your Story, then find the song in the Music sticker.",14,INK,false));
         gap(export,8);
         export.addView(button("Preview export",true,this::previewExport));
         updateDrafts();showEdits();showCaption();showTab();
@@ -227,15 +245,20 @@ public final class MainActivity extends Activity {
     private void showToolbar(){
         tools.removeAllViews();
         LinearLayout bar=row();
-        bar.setBackground(glass(0xf2ffffff,0xffdce3f1,24));
+        bar.setBackgroundColor(PAPER);
         String[] labels={"Looks","Music","Caption"};
+        int[] fills={CORAL,BLUE,WHITE};
         for(int i=0;i<labels.length;i++){
             int index=i;
             TextView item=button(labels[i],tab==i,()->{tab=index;showToolbar();showTab();});
             item.setSelected(tab==i);
+            item.setTextColor(tab==i&&i==1?WHITE:INK);
+            item.setBackground(new RippleDrawable(ColorStateList.valueOf(0x24000000),
+                surface(tab==i?fills[i]:PAPER,tab==i?INK:RULE,0),null));
             weighted(bar,item);
         }
         tools.addView(bar);
+        rule(tools,INK);
     }
 
     private void showTab(){
@@ -252,7 +275,7 @@ public final class MainActivity extends Activity {
         lookControls.removeAllViews();
         if(image==null)return;
         gap(lookControls,10);
-        lookControls.addView(text("Suggested edits",18,INK,true));
+        lookControls.addView(headline("Suggested edits",27,INK));
         LinearLayout options=row();
         addEdit(options,image.exposure(mood)>=0?"Brighten":"Dim",StoryImage.EXPOSURE);
         addEdit(options,image.colorLabel(mood),StoryImage.COLOR);
@@ -347,7 +370,7 @@ public final class MainActivity extends Activity {
 
     private void showCaption(){
         captionPanel.removeAllViews();
-        captionPanel.addView(text("Caption",18,INK,true));
+        captionPanel.addView(headline("Caption",28,INK));
         EditText field=new EditText(this);
         field.setText(caption());field.setTextColor(INK);
         field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(100)});
@@ -467,7 +490,7 @@ public final class MainActivity extends Activity {
 
     private void showDraft() {
         draftPanel.removeAllViews();
-        draftPanel.addView(text("Story draft",19,INK,true));
+        draftPanel.addView(headline("Story draft",28,INK));
         if(drafts.isEmpty())return;
         Draft draft=song==null?drafts.get(selected):song;
         int score=70+draft.fit+Integer.bitCount(edits&StoryImage.CAPTION)*4
@@ -478,8 +501,11 @@ public final class MainActivity extends Activity {
             track.addView(art,new LinearLayout.LayoutParams(dp(48),dp(48)));
             loadArtwork(draft.art,art);
         }
-        weighted(track,text(draft.title,23,INK,true));
+        weighted(track,headline(draft.title,30,INK));
+        gap(draftPanel,8);
         draftPanel.addView(track);
+        rule(draftPanel,RULE);
+        gap(draftPanel,6);
         draftPanel.addView(text(draft.artist+"  ·  Story Fit "+score+"/100",14,BLUE,true));
         draftPanel.addView(text(draft.fit==0?"Favorite artist pick. Mood match is uncertain.":"Score reflects mood match and applied edits.",13,MUTED,false));
         gap(draftPanel,8);
@@ -566,7 +592,7 @@ public final class MainActivity extends Activity {
         searchInput.setContentDescription("Search artists in Apple Music");
         searchInput.setTextSize(16);searchInput.setTextColor(INK);searchInput.setHintTextColor(MUTED);
         searchInput.setPadding(dp(15),dp(8),dp(15),dp(8));searchInput.setMinHeight(dp(52));
-        searchInput.setBackground(glass(0xffffffff,0xffc9d4ed,22));
+        searchInput.setBackground(surface(WHITE,INK,2));
         searchInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(120)});
         root.addView(searchInput,new LinearLayout.LayoutParams(-1,-2));
         gap(root,10);results=col();root.addView(results);gap(root,12);savedPanel=panel(root);showSaved();
@@ -587,7 +613,7 @@ public final class MainActivity extends Activity {
     @Override public void onBackPressed(){if(artistScreen)leaveArtists();else super.onBackPressed();}
 
     private void showSaved() {
-        savedPanel.removeAllViews();savedPanel.addView(text("Saved artists",18,INK,true));
+        savedPanel.removeAllViews();savedPanel.addView(headline("Saved artists",27,INK));
         if(favorites.isEmpty())savedPanel.addView(text("Your saved artists will appear here.",14,MUTED,false));
         for(String name:new ArrayList<>(favorites.keySet())) artistRow(savedPanel,name,favorites.get(name));
     }
@@ -623,7 +649,7 @@ public final class MainActivity extends Activity {
 
     private void artistRow(LinearLayout list,String name,long id){
         gap(list,5);LinearLayout line=row();line.setPadding(dp(12),dp(4),dp(4),dp(4));
-        line.setBackground(glass(0xfaffffff,0xffdce3f1,18));
+        line.setBackground(surface(WHITE,RULE,2));
         weighted(line,text(name,16,INK,true));
         TextView action=button(favorite(name)?"Remove":"Save",false,()->{
             if(favorite(name)){favorites.keySet().removeIf(item->item.equalsIgnoreCase(name));}
