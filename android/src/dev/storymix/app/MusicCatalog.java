@@ -56,6 +56,23 @@ final class MusicCatalog {
         return tracks;
     }
 
+    static android.graphics.Bitmap artwork(String address) {
+        Uri uri=Uri.parse(address);
+        String host=uri.getHost();
+        if(!"https".equals(uri.getScheme()) || host==null || !host.endsWith(".mzstatic.com"))return null;
+        HttpURLConnection connection=null;
+        try{
+            connection=(HttpURLConnection)new URL(address).openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(3000);connection.setReadTimeout(3500);
+            if(connection.getResponseCode()!=200)return null;
+            try(InputStream input=connection.getInputStream()){
+                return android.graphics.BitmapFactory.decodeStream(input);
+            }
+        }catch(IOException failure){return null;}
+        finally{if(connection!=null)connection.disconnect();}
+    }
+
     private static JSONArray fetch(Uri endpoint) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(endpoint.toString()).openConnection();
         connection.setInstanceFollowRedirects(false);

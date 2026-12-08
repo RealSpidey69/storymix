@@ -30,7 +30,20 @@ public final class MainActivity extends Activity {
     private StoryImage image;
     private String mood = moods[0];
     private int selected = 0, edits = ALL, searchId, photoId;
-    private boolean original, artistScreen;
+    private boolean original, comparing, artistScreen;
+    private int intensity=100, tab;
+    private String captionOverride;
+    private Draft song;
+    private final ArrayDeque<EditState> history=new ArrayDeque<>();
+
+    private LinearLayout tools, captionPanel, photoTools;
+    private static final class EditState {
+        final int edits, intensity;
+        final String mood, caption;
+        EditState(int edits,int intensity,String mood,String caption){
+            this.edits=edits;this.intensity=intensity;this.mood=mood;this.caption=caption;
+        }
+    }
     private LinearLayout root, draftPanel, editPanel, results, savedPanel;
     private TextView artistsButton, compare;
     private EditText searchInput;
@@ -38,10 +51,13 @@ public final class MainActivity extends Activity {
     private File pending;
 
     private static final class Draft {
-        final String artist, title;
+        final String artist, title, art;
         final int rank, fit;
         Draft(String artist, String title, int rank, int fit) {
-            this.artist=artist; this.title=title; this.rank=rank; this.fit=fit;
+            this(artist,title,rank,fit,"");
+        }
+        Draft(String artist,String title,int rank,int fit,String art){
+            this.artist=artist;this.title=title;this.rank=rank;this.fit=fit;this.art=art;
         }
     }
 
@@ -59,6 +75,7 @@ public final class MainActivity extends Activity {
                 favorites.put(artist,stored.getLong(artist));
             }
         } catch (Exception failure) { toast("Could not open the Storymix starter files."); }
+        restoreDraft();
         showStudio();
         loadFavoriteTracks();
     }
@@ -118,6 +135,9 @@ public final class MainActivity extends Activity {
             if(Build.VERSION.SDK_INT>=30){
                 Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
                 view.setPadding(bars.left,bars.top,bars.right,bars.bottom);
+                if(!artistScreen&&photoTools!=null){
+                    photoTools.setVisibility(insets.isVisible(WindowInsets.Type.ime())?View.GONE:View.VISIBLE);
+                }
                 return WindowInsets.CONSUMED;
             }
             return insets;
@@ -128,6 +148,11 @@ public final class MainActivity extends Activity {
         weighted(bar,text(title,25,INK,true));
         artistsButton=button(action,false,onAction);bar.addView(artistsButton);
         shell.addView(bar);
+        if(!artistScreen){
+            photoTools=col();
+            photoTools.setPadding(dp(16),dp(8),dp(16),0);
+            shell.addView(photoTools);
+        }
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
         root=col();root.setPadding(dp(16),dp(14),dp(16),dp(22));
         scroll.addView(root);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -142,18 +167,29 @@ public final class MainActivity extends Activity {
         photo.setClipToOutline(true);
         preview=new CanvasPreview();photo.addView(preview,new FrameLayout.LayoutParams(-1,-1));
         compare=button("Before",false,()->{original=!original;updatePreview();});
+        compare.setOnTouchListener((v,event)->{
+            switch(event.getActionMasked()){
+                case MotionEvent.ACTION_DOWN:
+                    comparing=true;preview.invalidate();return true;
+                case MotionEvent.ACTION_UP: case MotionEvent.ACTION_CANCEL:
+                    comparing=false;preview.invalidate();return true;
+                default:return true;
+            }
+        });
+        compare.setOnLongClickListener(v->{original=!original;updatePreview();return true;});
         compare.setBackground(new RippleDrawable(ColorStateList.valueOf(0x30244adb),
             glass(0xe9ffffff,0xfff4f7ff,24),null));
         FrameLayout.LayoutParams overlay=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);
         overlay.setMargins(0,dp(10),dp(10),0);photo.addView(compare,overlay);
-        int height=Math.min(340,Math.max(200,getResources().getConfiguration().screenHeightDp/3));
-        root.addView(photo,new LinearLayout.LayoutParams(-1,dp(height)));
-        gap(root,8);
-        pair(root,button("Choose photo",true,this::pickPhoto),button("Use sample",false,this::sample));
-        gap(root,12);
+        int height=Math.min(400,Math.max(115,getResources().getConfiguration().screenHeightDp*39/100));
+        photoTools.addView(photo,new LinearLayout.LayoutParams(-1,dp(height)));
+        gap(photoTools,6);
+        pair(photoTools,button("Choose photo",true,this::pickPhoto),button("Use sample",false,this::sample));
+        gap(photoTools,8);
+        tools=col();photoTools.addView(tools);
+        showToolbar();
         editPanel=panel(root);
-        gap(root,12);
-        LinearLayout moodPanel=panel(root); moodPanel.addView(text("Mood",18,INK,true));
+        LinearLayout moodPanel=col();editPanel.addView(moodPanel); moodPanel.addView(text("Mood",18,INK,true));
         gap(moodPanel,5);
         RadioGroup radios=new RadioGroup(this);radios.setOrientation(LinearLayout.HORIZONTAL);
         for(String option:moods){
@@ -169,38 +205,136 @@ public final class MainActivity extends Activity {
             item.setBackground(background);
             RadioGroup.LayoutParams size=new RadioGroup.LayoutParams(0,-2,1);size.setMargins(dp(2),0,dp(2),0);
             radios.addView(item,size);item.setChecked(option.equals(mood));
-            item.setOnClickListener(v->{mood=option;selected=0;edits=ALL;original=false;updateDrafts();showEdits();});
+            item.setOnClickListener(v->{
+                if(mood.equals(option))return;
+                remember();mood=option;song=null;original=false;updateDrafts();showEdits();showCaption();saveDraft();
+            });
         }
         moodPanel.addView(radios);
-        gap(root,12);draftPanel=panel(root);
+        draftPanel=panel(root);
+        captionPanel=panel(root);
         gap(root,12);
         LinearLayout export=panel(root);export.addView(text("Finish in Instagram",19,INK,true));
         export.addView(text("Add the exported image to your Story, then find the song in the Music sticker.",14,MUTED,false));
         gap(export,8);
-        pair(export,button("Share image",true,()->export(true)),button("Save image",false,()->export(false)));
-        updateDrafts();showEdits();
+        export.addView(button("Preview export",true,this::previewExport));
+        updateDrafts();showEdits();showCaption();showTab();
     }
 
+    private void showToolbar(){
+        tools.removeAllViews();
+        LinearLayout bar=row();
+        bar.setBackground(glass(0xf2ffffff,0xffdce3f1,24));
+        String[] labels={"Looks","Music","Caption"};
+        for(int i=0;i<labels.length;i++){
+            int index=i;
+            TextView item=button(labels[i],tab==i,()->{tab=index;showToolbar();showTab();});
+            item.setSelected(tab==i);
+            weighted(bar,item);
+        }
+        tools.addView(bar);
+    }
+
+    private void showTab(){
+        editPanel.setVisibility(tab==0?View.VISIBLE:View.GONE);
+        draftPanel.setVisibility(tab==1?View.VISIBLE:View.GONE);
+        captionPanel.setVisibility(tab==2?View.VISIBLE:View.GONE);
+    }
+
+    private LinearLayout lookControls;
     private void showEdits() {
-        editPanel.removeAllViews();
-        editPanel.addView(text("Suggested edits",18,INK,true));
+        if(lookControls==null||lookControls.getParent()!=editPanel){
+            lookControls=col();editPanel.addView(lookControls);
+        }
+        lookControls.removeAllViews();
         if(image==null)return;
+        gap(lookControls,10);
+        lookControls.addView(text("Suggested edits",18,INK,true));
         LinearLayout options=row();
-        String exposure=image.exposure(mood)>=0?"Brighten":"Dim";
-        addEdit(options,exposure,StoryImage.EXPOSURE);
+        addEdit(options,image.exposure(mood)>=0?"Brighten":"Dim",StoryImage.EXPOSURE);
         addEdit(options,image.colorLabel(mood),StoryImage.COLOR);
-        addEdit(options,"Caption",StoryImage.CAPTION);
-        editPanel.addView(options);
+        lookControls.addView(options);
+        TextView amount=text("Intensity · "+intensity+"%",14,MUTED,false);
+        lookControls.addView(amount);
+        SeekBar slider=new SeekBar(this);slider.setMax(150);slider.setProgress(intensity);
+        slider.setContentDescription("Look intensity");
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onStartTrackingTouch(SeekBar bar){remember();}
+            public void onProgressChanged(SeekBar bar,int value,boolean user){
+                if(!user)return;
+                intensity=value;amount.setText("Intensity · "+value+"%");
+                original=false;updatePreview();saveDraft();
+            }
+            public void onStopTrackingTouch(SeekBar bar){showDraft();}
+        });
+        lookControls.addView(slider);
+        lookControls.addView(button("Undo edit",false,this::undo));
     }
 
     private void addEdit(LinearLayout box,String label,int bit) {
-        CheckBox toggle=new CheckBox(this);toggle.setText(label);toggle.setTextSize(13);
+        LinearLayout tile=col();
+        View thumb=new View(this){
+            @Override protected void onDraw(Canvas canvas){
+                if(image==null)return;
+                canvas.save();
+                int width=getHeight()*9/16;
+                canvas.translate((getWidth()-width)/2f,0);
+                canvas.clipRect(0,0,width,getHeight());
+                image.draw(canvas,width,getHeight(),mood,bit,"",1f);
+                canvas.restore();
+            }
+        };
+        thumb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        tile.addView(thumb,new LinearLayout.LayoutParams(-1,dp(100)));
+        CheckBox toggle=new CheckBox(this);toggle.setText(label);toggle.setTextSize(14);
         toggle.setTextColor(INK);toggle.setMinHeight(dp(48));toggle.setChecked((edits&bit)!=0);
         toggle.setOnCheckedChangeListener((b,on)->{
+            remember();
             if(on)edits|=bit;else edits&=~bit;
-            original=false;updatePreview();showDraft();
+            original=false;updatePreview();showDraft();saveDraft();
         });
-        weighted(box,toggle);
+        tile.addView(toggle);
+        weighted(box,tile);
+    }
+
+    private void remember(){
+        if(history.size()==30)history.removeFirst();
+        history.addLast(new EditState(edits,intensity,mood,captionOverride));
+    }
+
+    private void undo(){
+        if(history.isEmpty()){toast("No edits to undo.");return;}
+        EditState previous=history.removeLast();
+        edits=previous.edits;intensity=previous.intensity;mood=previous.mood;captionOverride=previous.caption;
+        original=false;showStudio();saveDraft();
+    }
+
+    private void showCaption(){
+        captionPanel.removeAllViews();
+        captionPanel.addView(text("Caption",18,INK,true));
+        EditText field=new EditText(this);
+        field.setText(caption());field.setTextColor(INK);
+        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(100)});
+        field.setHint("Write a caption");field.setTextSize(16);
+        field.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence value,int start,int count,int after){}
+            public void onTextChanged(CharSequence value,int start,int before,int count){
+                if(!Objects.equals(captionOverride,value.toString())){
+                    remember();captionOverride=value.toString();updatePreview();saveDraft();
+                }
+            }
+            public void afterTextChanged(Editable value){}
+        });
+        captionPanel.addView(field);
+        CheckBox include=new CheckBox(this);include.setText("Include in exported image");
+        include.setChecked((edits&StoryImage.CAPTION)!=0);
+        include.setOnCheckedChangeListener((button,on)->{
+            remember();
+            if(on)edits|=StoryImage.CAPTION;else edits&=~StoryImage.CAPTION;
+            updatePreview();showDraft();saveDraft();
+        });
+        captionPanel.addView(include);
+        captionPanel.addView(button("Copy caption",false,()->copy(caption())));
     }
 
     private final class CanvasPreview extends View {
@@ -212,14 +346,14 @@ public final class MainActivity extends Activity {
             if(width<=0||height<=0)return;
             canvas.save();canvas.translate((getWidth()-width)/2f,(getHeight()-height)/2f);
             canvas.clipRect(0,0,width,height);
-            image.draw(canvas,width,height,mood,original?0:edits,caption());canvas.restore();
+            image.draw(canvas,width,height,mood,original||comparing?0:edits,caption(),intensity/100f);canvas.restore();
         }
     }
 
     private void updatePreview(){
         if(preview==null||artistScreen)return;
-        compare.setText(original?"After":"Before");
-        compare.setContentDescription(original?"Show edited preview":"Show original preview");
+        compare.setText(original?"After":"Hold to compare");
+        compare.setContentDescription(original?"Show edited preview":"Hold to see the original. Activate to switch views.");
         preview.invalidate();
     }
 
@@ -244,7 +378,7 @@ public final class MainActivity extends Activity {
                 JSONObject candidate=items.optJSONObject(i);
                 if(candidate!=null&&genreMatch(candidate.optString("primaryGenreName"))){choice=candidate;fit=5;break;}
             }
-            if(choice!=null)candidates.add(new Draft(entry.getKey(),choice.optString("trackName"),10+(fit>0?2:0),fit));
+            if(choice!=null)candidates.add(new Draft(entry.getKey(),choice.optString("trackName"),10+(fit>0?2:0),fit,choice.optString("artworkUrl100")));
         }
         candidates.sort((a,b)->Integer.compare(b.rank,a.rank));
         HashSet<String> distinct=new HashSet<>();drafts.clear();
@@ -255,6 +389,12 @@ public final class MainActivity extends Activity {
         selected=0;
         if(previous!=null)for(int i=0;i<drafts.size();i++){
             Draft d=drafts.get(i);if(d.artist.equals(previous.artist)&&d.title.equals(previous.title))selected=i;
+        }
+        if(song!=null){
+            for(int i=0;i<drafts.size();i++){
+                Draft d=drafts.get(i);
+                if(d.title.equals(song.title)&&d.artist.equals(song.artist)){song=d;selected=i;break;}
+            }
         }
         showDraft();updatePreview();
     }
@@ -271,6 +411,7 @@ public final class MainActivity extends Activity {
     }
 
     private String caption(){
+        if(captionOverride!=null)return captionOverride;
         if(catalog==null||image==null)return "";
         JSONObject config=catalog.optJSONObject("moods").optJSONObject(mood);
         JSONArray captions=config.optJSONArray("captions");
@@ -282,16 +423,43 @@ public final class MainActivity extends Activity {
         draftPanel.removeAllViews();
         draftPanel.addView(text("Story draft",19,INK,true));
         if(drafts.isEmpty())return;
-        Draft draft=drafts.get(selected);
-        int score=70+draft.fit+Integer.bitCount(edits)*4;
-        draftPanel.addView(text(draft.title,25,INK,true));
+        Draft draft=song==null?drafts.get(selected):song;
+        int score=70+draft.fit+Integer.bitCount(edits&StoryImage.CAPTION)*4
+            +(int)Math.round(Integer.bitCount(edits&(StoryImage.COLOR|StoryImage.EXPOSURE))*4*Math.min(1,intensity/100.0));
+        LinearLayout track=row();
+        if(!draft.art.isEmpty()){
+            ImageView art=new ImageView(this);art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            track.addView(art,new LinearLayout.LayoutParams(dp(48),dp(48)));
+            loadArtwork(draft.art,art);
+        }
+        weighted(track,text(draft.title,23,INK,true));
+        draftPanel.addView(track);
         draftPanel.addView(text(draft.artist+"  ·  Story Fit "+score+"/100",14,BLUE,true));
         draftPanel.addView(text(draft.fit==0?"Favorite artist pick. Mood match is uncertain.":"Score reflects mood match and applied edits.",13,MUTED,false));
-        gap(draftPanel,8);draftPanel.addView(text(caption(),16,INK,false));gap(draftPanel,8);
-        pair(draftPanel,button("Copy song",false,()->copy(draft.title+" — "+draft.artist)),button("Copy caption",false,()->copy(caption())));
-        if(drafts.size()>1){gap(draftPanel,5);draftPanel.addView(button("Next draft",false,()->{
-            selected=(selected+1)%drafts.size();showDraft();updatePreview();
-        }));}
+        gap(draftPanel,8);
+        draftPanel.addView(button("Copy song and artist",false,()->copy(draft.title+" — "+draft.artist)));
+        for(int i=0;i<drafts.size();i++){
+            int index=i;
+            Draft option=drafts.get(i);
+            if(option.title.equals(draft.title)&&option.artist.equals(draft.artist))continue;
+            gap(draftPanel,5);
+            draftPanel.addView(button(option.title+" · "+option.artist,false,()->{
+                captionOverride=caption();selected=index;song=option;
+                showDraft();updatePreview();saveDraft();
+            }));
+        }
+        gap(draftPanel,5);
+        draftPanel.addView(button("Find more artists",false,this::showArtists));
+    }
+
+    private final android.util.LruCache<String,Bitmap> artwork=new android.util.LruCache<>(16);
+    private void loadArtwork(String address,ImageView view){
+        Bitmap cached=artwork.get(address);
+        if(cached!=null){view.setImageBitmap(cached);return;}
+        network.execute(()->{
+            Bitmap bitmap=MusicCatalog.artwork(address);
+            if(bitmap!=null)main.post(()->{if(!isDestroyed()){artwork.put(address,bitmap);view.setImageBitmap(bitmap);}});
+        });
     }
 
     private void showArtists() {
@@ -334,12 +502,12 @@ public final class MainActivity extends Activity {
         if(query.length()<2){results.addView(text("Enter at least two characters to search Apple Music.",14,MUTED,false));return;}
         results.addView(text("Searching Apple Music…",14,MUTED,false));
         main.postDelayed(()->{
-            if(run!=searchId||!artistScreen)return;
+            if(run!=searchId||!artistScreen||isDestroyed())return;
             network.execute(()->{
                 try{
                     JSONArray rows=MusicCatalog.artists(query);
                     main.post(()->{
-                        if(run!=searchId||!artistScreen)return;
+                        if(run!=searchId||!artistScreen||isDestroyed())return;
                         results.removeAllViews();
                         if(rows.length()==0)results.addView(text("No artists found. Try another spelling.",14,MUTED,false));
                         for(int i=0;i<rows.length();i++){
@@ -348,7 +516,7 @@ public final class MainActivity extends Activity {
                         }
                     });
                 }catch(Exception failure){main.post(()->{
-                    if(run!=searchId||!artistScreen)return;
+                    if(run!=searchId||!artistScreen||isDestroyed())return;
                     results.removeAllViews();
                     results.addView(text("Artist search is unavailable. Check your connection and retry.",14,MUTED,false));
                     results.addView(button("Retry search",false,()->search(query)));
@@ -386,7 +554,7 @@ public final class MainActivity extends Activity {
                 JSONArray rows=null;
                 try{rows=MusicCatalog.tracks(id);}catch(Exception ignored){}
                 JSONArray loaded=rows;
-                main.post(()->{loading.remove(id);if(loaded!=null)live.put(id,loaded);if(!artistScreen)updateDrafts();});
+                main.post(()->{loading.remove(id);if(isDestroyed())return;if(loaded!=null)live.put(id,loaded);if(!artistScreen)updateDrafts();});
             });
         }
     }
@@ -399,8 +567,10 @@ public final class MainActivity extends Activity {
 
     private void useImage(Bitmap bitmap){
         if(bitmap==null){toast("Could not read this photo.");return;}
-        image=new StoryImage(bitmap);edits=ALL;original=false;
-        if(!artistScreen){showEdits();updateDrafts();}
+        image=new StoryImage(bitmap);edits=ALL;intensity=100;original=false;captionOverride=null;song=null;history.clear();
+        savePhoto(bitmap);
+        if(!artistScreen){showEdits();updateDrafts();showCaption();}
+        saveDraft();
     }
 
     private void pickPhoto(){
@@ -456,13 +626,72 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void previewExport(){
+        if(image==null)return;
+        ImageView frame=new ImageView(this);
+        Bitmap bitmap=image.render(mood,edits,caption(),intensity/100f);
+        frame.setImageBitmap(bitmap);frame.setAdjustViewBounds(true);
+        frame.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout container=col();container.setGravity(Gravity.CENTER);
+        container.addView(frame,new LinearLayout.LayoutParams(-1,dp(Math.min(440,getResources().getConfiguration().screenHeightDp/2))));
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
+            .setTitle("Export preview · 9:16").setView(container)
+            .setNegativeButton("Back",null).setNeutralButton("Save",(d,w)->export(false))
+            .setPositiveButton("Share",(d,w)->export(true)).create();
+        dialog.setOnDismissListener(d->{frame.setImageDrawable(null);bitmap.recycle();});
+        dialog.show();
+    }
+
+    private android.util.AtomicFile draftPhoto(){
+        return new android.util.AtomicFile(new File(getFilesDir(),"draft.jpg"));
+    }
+
+    private void savePhoto(Bitmap bitmap){
+        android.util.AtomicFile file=draftPhoto();
+        FileOutputStream output=null;
+        try{
+            output=file.startWrite();
+            if(!bitmap.compress(Bitmap.CompressFormat.JPEG,93,output))throw new IOException("Cannot encode image");
+            file.finishWrite(output);
+        }catch(IOException failure){
+            if(output!=null)file.failWrite(output);
+            toast("Could not save the draft photo.");
+        }
+    }
+
+    private void saveDraft(){
+        Draft active=song==null?(drafts.isEmpty()?null:drafts.get(selected)):song;
+        SharedPreferences.Editor saved=getPreferences(0).edit().putString("draftMood",mood)
+            .putInt("draftEdits",edits).putInt("draftIntensity",intensity).putString("draftCaption",captionOverride);
+        if(active!=null)saved.putString("draftSong",active.title).putString("draftArtist",active.artist)
+            .putInt("draftFit",active.fit).putString("draftArt",active.art);
+        saved.apply();
+    }
+
+    private void restoreDraft(){
+        SharedPreferences saved=getPreferences(0);
+        String previousMood=saved.getString("draftMood",mood);
+        if(Arrays.asList(moods).contains(previousMood))mood=previousMood;
+        edits=saved.getInt("draftEdits",ALL)&ALL;
+        intensity=Math.max(0,Math.min(150,saved.getInt("draftIntensity",100)));
+        captionOverride=saved.getString("draftCaption",null);
+        String title=saved.getString("draftSong","");
+        if(!title.isEmpty())song=new Draft(saved.getString("draftArtist",""),title,0,saved.getInt("draftFit",0),saved.getString("draftArt",""));
+        try(InputStream input=draftPhoto().openRead()){
+            Bitmap restored=BitmapFactory.decodeStream(input);
+            if(restored!=null)image=new StoryImage(restored);
+        }catch(IOException ignored){}
+    }
+
+    @Override protected void onStop(){saveDraft();super.onStop();}
+
     private void export(boolean share){
         if(image==null||(!share&&pending!=null))return;
         File folder=new File(getCacheDir(),"shared");
         if(!folder.isDirectory()&&!folder.mkdirs()){toast("Could not prepare the image.");return;}
         File[] old=folder.listFiles();if(old!=null)for(File file:old)if(System.currentTimeMillis()-file.lastModified()>86400000L)file.delete();
         File file=new File(folder,"storymix-"+UUID.randomUUID()+".jpg");
-        Bitmap bitmap=image.render(mood,edits,caption());
+        Bitmap bitmap=image.render(mood,edits,caption(),intensity/100f);
         try(OutputStream output=new FileOutputStream(file)){
             if(!bitmap.compress(Bitmap.CompressFormat.JPEG,93,output))throw new IOException("Cannot encode");
         }catch(IOException failure){file.delete();toast("Could not prepare the image.");return;}

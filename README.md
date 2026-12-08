@@ -25,7 +25,7 @@ Run `node scripts/build.mjs` to bundle the client into a Cloudflare Worker at `d
 
 ## Android preview
 
-Download the signed Android 8.0 or newer APK from [GitHub](https://github.com/RealSpidey69/storymix/blob/android-builds/Storymix.apk). The Android app uses native Java views and Canvas. Tap **Artists** to search Apple Music live and save favorites on the device. Suggested edits sit under the preview and update it immediately. Tap **Before** or **After** to compare. Drafting and export work offline with the bundled starter catalog.
+Download the signed Android 8.0 or newer APK from [GitHub](https://github.com/RealSpidey69/storymix/blob/android-builds/Storymix.apk). The Android app uses native Java views and Canvas. Tap **Artists** to search Apple Music live and save favorites on the device. Suggested edits sit under the preview and update it immediately. Tap **Before** or **After** to compare. Drafting and export work offline with the bundled starter catalog. The editor keeps the preview above the Looks, Music, and Caption toolbar. Looks offer thumbnails, intensity controls, comparison, and undo. Music allows song swaps while keeping the current caption and photo edits. Draft photos and settings are stored on the device, and the export dialog previews the final 9:16 crop before you save or share.
 
 Run `android/build.sh` to build an APK. The build uses Node.js to bundle the starter catalog, JDK tooling, Android build-tools 35, and the API 35 platform JAR. Set `ANDROID_BUILD_TOOLS`, `ANDROID_PLATFORM_JAR`, `STORYMIX_KEYSTORE`, `STORYMIX_KEY_ALIAS`, and `STORYMIX_STORE_PASSWORD` in your shell. Keep the signing key private.
 

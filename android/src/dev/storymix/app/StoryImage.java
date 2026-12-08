@@ -37,16 +37,16 @@ final class StoryImage {
         return tint(mood) == 0 ? "Richer color" : tint(mood) > 0 ? "Warmer color" : "Cooler color";
     }
 
-    void draw(Canvas target, int width, int height, String mood, int edits, String caption) {
+    void draw(Canvas target, int width, int height, String mood, int edits, String caption, float intensity) {
         target.save();
         target.scale(width / 1080f, height / 1920f);
         float scale = Math.max(1080f / bitmap.getWidth(), 1920f / bitmap.getHeight());
         float w = bitmap.getWidth() * scale, h = bitmap.getHeight() * scale;
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        float tint = (edits & COLOR) != 0 ? tint(mood) : 0;
-        float e = (edits & EXPOSURE) != 0 ? exposure(mood) : 0;
+        float tint = (edits & COLOR) != 0 ? tint(mood) * intensity : 0;
+        float e = (edits & EXPOSURE) != 0 ? exposure(mood) * intensity : 0;
         ColorMatrix matrix = new ColorMatrix();
-        if ((edits & COLOR) != 0 && tint == 0) matrix.setSaturation(1.26f);
+        if ((edits & COLOR) != 0 && tint == 0) matrix.setSaturation(1 + .26f * intensity);
         matrix.postConcat(new ColorMatrix(new float[]{
             1,0,0,0,e+tint, 0,1,0,0,e, 0,0,1,0,e-tint, 0,0,0,1,0
         }));
@@ -69,9 +69,9 @@ final class StoryImage {
         target.restore();
     }
 
-    Bitmap render(String mood, int edits, String caption) {
+    Bitmap render(String mood, int edits, String caption, float intensity) {
         Bitmap result = Bitmap.createBitmap(1080,1920,Bitmap.Config.ARGB_8888);
-        draw(new Canvas(result),1080,1920,mood,edits,caption);
+        draw(new Canvas(result),1080,1920,mood,edits,caption,intensity);
         return result;
     }
 }
